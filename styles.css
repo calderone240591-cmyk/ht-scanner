@@ -140,6 +140,12 @@ details.quiet .card { opacity: .8; }
 .tile dt { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; }
 .tile dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .summary { margin: 14px 2px; color: var(--ink-2); }
+.split { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 4px; font-size: 12px; }
+.split div { display: grid; grid-template-columns: 1fr auto 44px 64px; gap: 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.split span:first-child { color: var(--ink-2); }
+.split em { font-style: normal; text-align: right; }
+.split b, .split .dim { text-align: right; }
+.est { display: inline-block; font-size: 10px; font-weight: 650; padding: 0 5px; border-radius: 4px; background: rgba(210, 142, 5, .14); color: #e0a73a; vertical-align: 1px; margin-left: 4px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-top: 14px; }
 .panel-h { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .panel-h h3 { margin: 0; font-size: 14px; }

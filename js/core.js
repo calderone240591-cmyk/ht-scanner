@@ -98,6 +98,30 @@ SC.recs = (h, book) => {
   return out;
 };
 
+// ---------- оцінка xG за статистикою VBET (для ліг, де FotMob xG не рахує) ----------
+// Коефіцієнти — МНК без вільного члена на 524 командо-таймах топ-ліг (FotMob, 21–29.11.2026):
+//   з заблокованими: xG ≈ 0.2024·удари в площину + 0.1003·заблоковані + 0.0167·кутові (R² 0.43);
+//   без них:         xG ≈ 0.2228·удари в площину + 0.0625·кутові (R² 0.35).
+// Якщо ударів немає, лише небезпечні атаки: удари ≈ 0.0525·атаки (живі матчі VBET, 30.11.2026).
+// Це не справжній xG: на порозі 0.79 збігається з фактом приблизно в 59% спрацювань.
+SC.XG_EST = { sot: 0.2228, cor: 0.0625, sotB: 0.2024, blk: 0.1003, corB: 0.0167, daSot: 0.0525 };
+const r2 = v => Math.round(v * 100) / 100;
+SC.estXg = m => {
+  const E = SC.XG_EST, c = i => (m.c ? m.c[i] : 0);
+  if (m.sot) return { xg: [0, 1].map(i => r2(m.blk ? E.sotB * m.sot[i] + E.blk * m.blk[i] + E.corB * c(i) : E.sot * m.sot[i] + E.cor * c(i))), src: 'shots' };
+  if (m.da) return { xg: [0, 1].map(i => r2(E.sot * E.daSot * m.da[i] + E.cor * c(i))), src: 'attacks' };
+  return null;
+};
+// Чинний xG перерви: справжній FotMob, а якщо FotMob його не дає (ліги немає, ліга без xG або
+// 2 хв без відповіді) — оцінка. r — запис перерви сервера, est — SC.estXg.
+SC.XG_SRC = { fotmob: 'xG FotMob', shots: 'оцінка за ударами', attacks: 'оцінка за атаками' };
+SC.effXg = (r, est, now) => {
+  if (!r) return null;                         // сервер ще не дивився FotMob
+  if (r.xg) return { xg: r.xg, src: 'fotmob' };
+  const fmDone = r.noXg || (r.fmTried && !r.fm) || now - (r.seen || now) >= 120;
+  return fmDone && est ? est : null;
+};
+
 // Скільки «набрано» для ставки за знімком матчу { score, c, y }.
 SC.count = (bet, s) => {
   if (!s) return null;
@@ -144,6 +168,7 @@ SC.slimLive = (g, comp, region) => {
     id: g.id, comp: comp || '', region: region || '', home: g.team1_name || '', away: g.team2_name || '', ts: g.start_ts,
     state, ht: /^half ?time$|^ht$|^break$/i.test(state), minute: parseInt(minute, 10) || null,
     score, s1: pair('score_set1'), c: pair('corner'), y: pair('yellow_card'), r: pair('red_card'),
+    sot: pair('shot_on_target'), blk: pair('shot_blocked'), da: pair('dangerous_attack'),
   };
 };
 // Перерва при 0:0 (і за табло, і за рахунком 1-го тайму), без жіночих і кібер-матчів.

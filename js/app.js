@@ -110,20 +110,24 @@
     const v = pair ? `<b>${sum(pair)}</b> <span class="dim">(${pair[0]}–${pair[1]})</span>` : '<span class="dim">немає даних</span>';
     return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}"><span class="k">${label}</span><span class="v">${v}</span>${extra}</div>`;
   }
-  function xgLine(r, ok) {
-    let v;
-    if (r && r.xg) v = r.xg.map(x => `<b class="${x > CFG.XG_MIN ? 'pos' : ''}">${fmt(x)}</b>`).join(' <span class="dim">–</span> ');
-    else if (r && r.fm && r.noXg) v = '<span class="dim">ліга без xG</span>';
-    else if (r && r.fm) v = '<span class="dim">xG ще немає</span>';
-    else if (r) v = '<span class="dim">ліга без xG</span>';
-    else v = '<span class="dim">сервер шукає…</span>';
-    return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}"><span class="k">xG</span><span class="v">${v}</span></div>`;
+  // xG перерви: справжній (FotMob) або оцінка за статистикою VBET — з позначкою «≈».
+  const xgNow = m => SC.effXg(state.journal && state.journal.ht[m.id], SC.estXg(m), Date.now() / 1000);
+  const xgText = ex => ex.xg.map(x => `<b class="${x > CFG.XG_MIN ? 'pos' : ''}">${fmt(x)}</b>`).join(' <span class="dim">–</span> ');
+  function xgLine(m, ex, ok) {
+    const r = state.journal && state.journal.ht[m.id];
+    let v, k = 'xG', title = '';
+    if (ex) { v = xgText(ex); if (ex.src !== 'fotmob') { k = 'xG ≈ оцінка'; title = SC.XG_SRC[ex.src]; } }
+    else if (!r) v = '<span class="dim">сервер шукає…</span>';
+    else if (r.fm && !r.noXg) v = '<span class="dim">чекаємо FotMob…</span>';
+    else v = '<span class="dim">немає даних</span>';
+    return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}" title="${esc(title)}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   }
+  const srcMark = b => (b.h && b.h.xgSrc && b.h.xgSrc !== 'fotmob' && (b.type === 'tb' || b.type === 'itb') ? ` <span class="est" title="${esc(SC.XG_SRC[b.h.xgSrc])}">xG≈</span>` : '');
   const filterBadge = (ok, text) => `<span class="fb ${ok === true ? 'on' : ok === false ? 'off' : 'na'}">${ok === true ? '✓' : ok === false ? '✕' : '…'} ${text}</span>`;
 
   function htCard(m) {
-    const r = state.journal && state.journal.ht[m.id];
-    const h = { xg: r ? r.xg : null, c: m.c, y: m.y };
+    const ex = xgNow(m);
+    const h = { xg: ex ? ex.xg : null, c: m.c, y: m.y };
     const f = SC.filters(h);
     const recs = SC.recs(h, state.books.get(m.id));
     const saved = new Map(jBets().filter(b => b.gid === m.id).map(b => [b.id.split(':')[1], b]));
@@ -132,14 +136,14 @@
       const shown = b && b.line != null ? b : rec;
       const team = teamOf(rec, m.home, m.away);
       return `<tr>
-        <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}</td>
+        <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${b ? srcMark(b) : (ex && ex.src !== 'fotmob' && (rec.type === 'tb' || rec.type === 'itb') ? ' <span class="est">xG≈</span>' : '')}</td>
         <td class="num">${b && b.odds ? `<b>${fmt(b.odds)}</b>` : '<span class="dim">—</span>'}</td>
         <td class="num">${rec.odds ? fmt(rec.odds) : '<span class="dim">VBET не дає ринку</span>'}</td></tr>`;
     }).join('');
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
       <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
-      <div class="stats">${xgLine(r, f.xg)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
+      <div class="stats">${xgLine(m, ex, f.xg)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
       <div class="fbs">${filterBadge(f.xg, `xG &gt; ${CFG.XG_MIN}`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
       ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty-s">Фільтри поки не виконані.</p>'}
@@ -157,7 +161,7 @@
       const team = teamOf(b, b0.home, b0.away);
       const need = b.line == null ? '—' : `${Math.floor(b.line) + 1}+`;
       return `<tr>
-        <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}</td>
+        <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${srcMark(b)}</td>
         <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
         <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need}</span></td>
         <td class="num">${resChip(b)}${b.how === 'early' && b.min ? ` <span class="dim">${b.min}'</span>` : ''}</td></tr>`;
@@ -166,7 +170,7 @@
     return `<article class="card go">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
-      <div class="stats">${statLine('Кутові', snap.c, null)}${statLine('Жовті', snap.y, null)}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
+      <div class="stats">${statLine('Кутові', snap.c, null)}${statLine('Жовті', snap.y, null)}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG${b0.h.xgSrc && b0.h.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
     </article>`;
   }
@@ -179,8 +183,8 @@
     const withSignal = [], noMarket = [], quiet = [];
     const savedGids = new Set(jBets().map(b => b.gid));
     for (const m of cands) {
-      const r = state.journal && state.journal.ht[m.id];
-      const recs = SC.recs({ xg: r ? r.xg : null, c: m.c, y: m.y }, state.books.get(m.id));
+      const ex = xgNow(m);
+      const recs = SC.recs({ xg: ex ? ex.xg : null, c: m.c, y: m.y }, state.books.get(m.id));
       if (recs.some(x => x.odds) || savedGids.has(m.id)) withSignal.push(m);
       else if (recs.length) noMarket.push(m);
       else quiet.push(m);
@@ -214,7 +218,7 @@
         return `<tr>
           <td class="nowrap">${dt(b.at)}</td>
           <td><div class="m">${esc(b.home)} — ${esc(b.away)}</div>${full ? `<div class="dim small">${esc(b.region ? `${b.region} · ` : '')}${esc(b.comp)}</div>` : ''}</td>
-          <td class="nowrap"><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim small">${esc(team)}</span>` : ''}</td>
+          <td class="nowrap"><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim small">${esc(team)}</span>` : ''}${srcMark(b)}</td>
           <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
           <td class="num">${b.final ?? '—'}</td>
           <td>${resChip(b)}${how ? ` <span class="dim small">${how}</span>` : ''}</td>
@@ -225,6 +229,16 @@
   // ---------- вкладка «Статистика» ----------
   const PERIODS = { all: ['Весь час', Infinity], d30: ['30 днів', 30], d7: ['7 днів', 7], d1: ['Сьогодні', 1] };
   const counted = b => b.odds && ['1', '0.5', '0', '-0.5', '-1'].includes(b.res);
+  const isEst = b => !!(b.h && b.h.xgSrc && b.h.xgSrc !== 'fotmob');
+  // ІТБ і ТБ: окремо ставки за справжнім xG і за оцінкою — щоб було видно, чи оцінка себе виправдовує.
+  function split(L) {
+    const row = (name, list) => {
+      const p = list.reduce((s, b) => s + b.profit, 0);
+      const w = list.filter(b => +b.res > 0).length;
+      return `<div><span>${name}</span><b>${list.length}</b><span class="dim">${list.length ? `${Math.round((w / list.length) * 100)}%` : '—'}</span><em class="${p > 0 ? 'pos' : p < 0 ? 'neg' : ''}">${money(p)}</em></div>`;
+    };
+    return `<div class="split">${row('xG FotMob', L.filter(b => !isEst(b)))}${row('xG ≈ оцінка', L.filter(isEst))}</div>`;
+  }
 
   function renderStats() {
     const el = $('#tab-stats');
@@ -252,6 +266,7 @@
         <div class="delta ${a.profit > 0 ? 'pos' : a.profit < 0 ? 'neg' : ''}">${a.profit > 0 ? '▲' : a.profit < 0 ? '▼' : '•'} ${money(a.profit)} грн · ROI ${a.roi == null ? '—' : `${a.roi.toFixed(1)}%`}</div>
         <dl><div><dt>Ставок</dt><dd>${a.n}</dd></div><div><dt>В / П / Пов</dt><dd>${a.w} / ${a.l} / ${a.p}</dd></div>
         <div><dt>Прохід</dt><dd>${a.hit == null ? '—' : `${a.hit.toFixed(0)}%`}</dd></div><div><dt>Сер. кф</dt><dd>${fmt(a.avg)}</dd></div></dl>
+        ${t === 'itb' || t === 'tb' ? split(a.L) : ''}
       </div>`;
     }).join('');
 
@@ -337,9 +352,9 @@
   }
 
   function csv(list) {
-    const head = ['Час', 'Турнір', 'Господарі', 'Гості', 'Ставка', 'Лінія', 'Кф', 'xG 1т', 'Кутові 1т', 'Жовті 1т', 'Підсумок', 'Результат', 'Як розраховано', 'Прибуток'];
+    const head = ['Час', 'Турнір', 'Господарі', 'Гості', 'Ставка', 'Лінія', 'Кф', 'xG 1т', 'Джерело xG', 'Кутові 1т', 'Жовті 1т', 'Підсумок', 'Результат', 'Як розраховано', 'Прибуток'];
     const rows = list.map(b => [dt(b.at), `${b.region ? `${b.region} · ` : ''}${b.comp}`, b.home, b.away, betLabel(b).replace(/ [\d.]+$/, ''), b.line ?? '', b.odds ?? '',
-      b.h && b.h.xg ? b.h.xg.join('-') : '', b.h && b.h.c ? sum(b.h.c) : '', b.h && b.h.y ? sum(b.h.y) : '', b.final ?? '',
+      b.h && b.h.xg ? b.h.xg.join('-') : '', b.h && b.h.xgSrc ? SC.XG_SRC[b.h.xgSrc] : '', b.h && b.h.c ? sum(b.h.c) : '', b.h && b.h.y ? sum(b.h.y) : '', b.final ?? '',
       SC.RES[b.res] || b.res, b.how || '', b.profit ?? '']);
     const text = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const a = document.createElement('a');
@@ -361,7 +376,14 @@
         <tr><td>Жовтих ${CFG.YELLOW_MAX} або менше</td><td><span class="dot" style="background:${COLORS.yc}"></span>ТБ жовтих карток</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
       </tbody></table>
       <h3>Звідки дані</h3>
-      <p><b>VBET</b> — лайв, рахунок, кутові, жовті й коефіцієнти; сторінка оновлює їх кожні ${LIVE_MS / 1000} с. <b>FotMob</b> — xG за 1-й тайм. xG рахують лише в топ-лігах (АПЛ, Ла Ліга, Серія А, Бундесліга, Ліга 1, Суперліга Туреччини, MLS тощо); у решті матчів фільтр xG не спрацьовує, тож ТБ та ІТБ там не рекомендуються.
+      <p><b>VBET</b> — лайв, рахунок, кутові, жовті й коефіцієнти; сторінка оновлює їх кожні ${LIVE_MS / 1000} с. <b>FotMob</b> — справжній xG за 1-й тайм; його рахують лише в топ-лігах (АПЛ, Ла Ліга, Серія А, Бундесліга, Ліга 1, Суперліга Туреччини, MLS тощо).</p>
+      <h3>Оцінка xG (позначка «xG≈»)</h3>
+      <p>Де FotMob xG не дає, сканер оцінює його за статистикою VBET за 1-й тайм:
+      <b>xG ≈ ${SC.XG_EST.sotB}·удари в площину + ${SC.XG_EST.blk}·заблоковані + ${SC.XG_EST.corB}·кутові</b>
+      (якщо заблокованих немає — ${SC.XG_EST.sot}·удари в площину + ${SC.XG_EST.cor}·кутові). Коли немає й ударів — удари рахуються з небезпечних атак: ${SC.XG_EST.daSot} удару на атаку.
+      Коефіцієнти підібрано на 524 командо-таймах топ-ліг, де відомий справжній xG. Це не справжній xG: на порозі ${CFG.XG_MIN} оцінка збігається з ним приблизно в 59% випадків.
+      Тому в статистиці ІТБ і ТБ ставки за справжнім xG і за оцінкою показано окремо.</p>
+      <p>Кожен фільтр дає свою рекомендацію: xG — ТБ та ІТБ, кутові — ТБ кутових, жовті — ТБ жовтих. Якщо збіглося кілька фільтрів — рекомендуються всі відповідні ставки одразу.
       Ринки на кутові й жовті VBET теж відкриває переважно в топ-матчах: якщо фільтр пройдено, а ринку немає — матч показано окремо, і в статистику він не йде.</p>
       <h3>Статистика</h3>
       <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.

@@ -63,7 +63,9 @@ async function pass() {
   for (const m of cands) {
     let r = J.ht[m.id];
     if (!r) { r = J.ht[m.id] = { id: m.id, comp: m.comp, region: m.region, home: m.home, away: m.away, ts: m.ts, seen: now, xg: null }; dirty = true; }
-    if (JSON.stringify([r.c, r.y]) !== JSON.stringify([m.c, m.y])) { r.c = m.c; r.y = m.y; dirty = true; }
+    const est = SC.estXg(m);
+    if (JSON.stringify([r.c, r.y, r.est]) !== JSON.stringify([m.c, m.y, est])) { r.c = m.c; r.y = m.y; r.est = est; dirty = true; }
+    r.stat = { sot: m.sot, blk: m.blk, da: m.da };
     r.last = now;
   }
   const needXg = cands.map(m => J.ht[m.id]).filter(r => !r.xg && now - (r.fmTried || 0) >= 40);
@@ -89,14 +91,21 @@ async function pass() {
   }
   for (const m of cands) {
     const r = J.ht[m.id];
-    for (const rec of SC.recs({ xg: r.xg, c: r.c, y: r.y }, books.get(m.id))) {
+    // Пари «статистика VBET на перерві ↔ справжній xG FotMob» — для уточнення коефіцієнтів оцінки.
+    if (r.xg && !r.calib && (m.sot || m.da)) {
+      (J.calib = J.calib || []).push({ id: m.id, comp: m.comp, xg: r.xg, sot: m.sot, blk: m.blk, da: m.da, c: m.c });
+      if (J.calib.length > 3000) J.calib.splice(0, J.calib.length - 3000);
+      r.calib = true; dirty = true;
+    }
+    const ex = SC.effXg(r, r.est, now);
+    for (const rec of SC.recs({ xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id))) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];
       // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
       if (!b && rec.odds == null) continue;
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
-          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: r.xg, c: r.c, y: r.y }, res: null };
+          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, c: r.c, y: r.y }, res: null };
         dirty = true;
       } else if (!b.res && b.odds == null && rec.odds != null) {
         Object.assign(b, { line: rec.line, odds: rec.odds, oddsAt: now });
