@@ -1,0 +1,172 @@
+// Сервер сканера (GitHub Actions, .github/workflows/scan.yml). Кожні INTERVAL секунд:
+//  1) бере всі футбольні матчі лайву VBET і знаходить ті, що на перерві при 0:0 (без жіночих);
+//  2) для них — xG 1-го тайму з FotMob, кутові й жовті з VBET, ринки VBET;
+//  3) фіксує рекомендації з кф (ще на перерві) у журнал;
+//  4) стежить за 2-м таймом і розраховує ставки: достроково, щойно ставка зайшла, інакше після матчу
+//     (підсумок FotMob, а якщо матчу там немає — останній знімок VBET).
+// Журнал — journal.json у гілці journal; сторінка читає його для xG і статистики.
+//
+// Використання: node tools/worker.js <тека гілки journal> [тривалість, с] [інтервал, с]
+// PUBLISH=1 — публікувати журнал (git push у гілку journal).
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { execSync } = require('child_process');
+
+global.SC = require('../js/core.js');
+vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'swarm.js'), 'utf8'), { filename: 'swarm.js' });
+const FM = require('./fotmob.js');
+const { CFG } = SC;
+if (process.env.SIM) require(path.resolve(process.env.SIM))(SC, FM);   // тести: підміна джерел даних
+
+const DIR = process.argv[2] || '.';
+const DURATION = Math.max(0, +process.argv[3] || 0);
+const INTERVAL = Math.max(10, +process.argv[4] || 30);
+const PUBLISH = process.env.PUBLISH === '1';
+const FILE = path.join(DIR, 'journal.json');
+
+const sleep = s => new Promise(r => setTimeout(r, s * 1000));
+const git = cmd => execSync(`git ${cmd}`, { cwd: DIR, stdio: 'pipe' }).toString();
+const nowS = () => Math.floor(Date.now() / 1000);
+
+let J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
+if (fs.existsSync(FILE)) { try { J = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {} }
+if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
+J.ht = J.ht || {}; J.games = J.games || {};
+
+let lastPush = 0, dirty = false;
+
+function settleBet(b, n, how, min) {
+  const s = SC.settle(n, b.line);
+  b.res = String(s);
+  b.final = n;
+  b.how = how;            // early — достроково в лайві; fotmob / vbet — після матчу за підсумком
+  if (min) b.min = min;
+  b.settledAt = nowS();
+  b.profit = b.odds ? Math.round(SC.profit(s, b.odds, CFG.STAKE) * 100) / 100 : 0;
+  dirty = true;
+}
+
+async function pass() {
+  const now = nowS();
+  const status = { at: now };
+  let live = null;
+  try { live = await SC.swarm.live(); status.vbet = `ok: у лайві ${live.length}`; }
+  catch (e) { status.vbet = e.message; SC.swarm.close(); }
+  const byId = new Map((live || []).map(m => [m.id, m]));
+
+  // ---------- 1–3. перерва 0:0 ----------
+  const cands = (live || []).filter(SC.isCandidate);
+  status.ht = cands.length;
+  for (const m of cands) {
+    let r = J.ht[m.id];
+    if (!r) { r = J.ht[m.id] = { id: m.id, comp: m.comp, region: m.region, home: m.home, away: m.away, ts: m.ts, seen: now, xg: null }; dirty = true; }
+    if (JSON.stringify([r.c, r.y]) !== JSON.stringify([m.c, m.y])) { r.c = m.c; r.y = m.y; dirty = true; }
+    r.last = now;
+  }
+  const needXg = cands.map(m => J.ht[m.id]).filter(r => !r.xg && now - (r.fmTried || 0) >= 40);
+  if (needXg.length) {
+    try {
+      const before = JSON.stringify(needXg.map(r => [r.fm, r.xg]));
+      await FM.attachXg(needXg);
+      if (JSON.stringify(needXg.map(r => [r.fm, r.xg])) !== before) dirty = true;
+      status.fotmob = 'ok';
+    } catch (e) { status.fotmob = e.message; }
+  }
+  let books = new Map();
+  if (cands.length) {
+    try { books = await SC.swarm.books(cands.map(m => m.id)); }
+    catch (e) { status.vbet = `ринки: ${e.message}`; }
+  }
+  for (const m of cands) {
+    const r = J.ht[m.id];
+    for (const rec of SC.recs({ xg: r.xg, c: r.c, y: r.y }, books.get(m.id))) {
+      const id = `${m.id}:${rec.key}`;
+      const b = J.bets[id];
+      if (!b) {
+        J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
+          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: r.xg, c: r.c, y: r.y }, res: null };
+        dirty = true;
+      } else if (!b.res && b.odds == null && rec.odds != null) {
+        Object.assign(b, { line: rec.line, odds: rec.odds, oddsAt: now });
+        dirty = true;
+      }
+    }
+  }
+
+  // ---------- 4. другий тайм і розрахунок ----------
+  const open = Object.values(J.bets).filter(b => !b.res);
+  const gids = [...new Set(open.map(b => b.gid))];
+  for (const gid of gids) {
+    const bets = open.filter(b => b.gid === gid);
+    const m = byId.get(gid);
+    let g = J.games[gid];
+    if (m) {
+      const snap = { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y, r: m.r, at: now };
+      if (!g || JSON.stringify({ ...g, at: 0 }) !== JSON.stringify({ ...snap, at: 0 })) dirty = true;
+      g = J.games[gid] = snap;
+      if (m.ht) continue;
+      for (const b of bets) {
+        if (b.line == null) { b.res = 'none'; b.settledAt = now; b.profit = 0; dirty = true; continue; }   // лінії так і не було
+        const n = SC.count(b, snap);
+        if (n != null && SC.settle(n, b.line) === 1) settleBet(b, n, 'early', m.minute);
+      }
+      continue;
+    }
+    if (!live) continue;                        // VBET недоступний — нічого не вирішуємо
+    if (!g || now - g.at < 180) continue;       // зник із лайву щойно — можливо, збій
+    // Матч зник із лайву: підсумок FotMob, якщо він є і матч завершено.
+    const r = J.ht[gid];
+    let fin = null;
+    if (r && r.fm && now - (g.fmCheck || 0) >= 120) {
+      g.fmCheck = now;
+      try { const x = await FM.details(r.fm, r.fmFlip); if (x.finished) fin = x; } catch {}
+    }
+    for (const b of bets) {
+      if (b.line == null) { b.res = 'none'; b.settledAt = now; b.profit = 0; dirty = true; continue; }
+      const fromFm = fin && SC.count(b, { score: fin.score, c: fin.c, y: fin.y });
+      if (fromFm != null && fin) { settleBet(b, fromFm, 'fotmob'); continue; }
+      const fromVb = SC.count(b, g);
+      const lateEnough = (g.min || 0) >= 85 && now - g.at >= 600;
+      const fmGaveUp = !r || !r.fm || now - g.at >= 3 * 3600;
+      if (fromVb != null && lateEnough && fmGaveUp) { settleBet(b, fromVb, 'vbet'); continue; }
+      if (now - g.at >= 6 * 3600) { b.res = 'void'; b.settledAt = now; b.profit = 0; dirty = true; }   // даних немає — повернення
+    }
+  }
+
+  // ---------- прибирання ----------
+  const live2 = new Set(Object.values(J.bets).filter(b => !b.res).map(b => String(b.gid)));
+  for (const [id, g] of Object.entries(J.games)) if (!live2.has(String(id)) && now - g.at > 3600) { delete J.games[id]; dirty = true; }
+  const used = new Set(Object.values(J.bets).map(b => String(b.gid)));
+  for (const [id, r] of Object.entries(J.ht)) if (now - (r.last || r.seen) > (used.has(String(id)) ? 3 * 86400 : 6 * 3600)) { delete J.ht[id]; dirty = true; }
+
+  J.status = status;
+  const all = Object.values(J.bets);
+  console.log(`${new Date().toISOString()} ${status.vbet} · перерва 0:0: ${cands.length} · fotmob: ${status.fotmob || '-'} · ставок: ${all.length} (в грі ${all.filter(b => !b.res).length})`);
+
+  if (dirty || now - lastPush >= 120) {
+    J.updatedAt = new Date().toISOString();
+    fs.writeFileSync(FILE, JSON.stringify(J));
+    if (PUBLISH) {
+      try {
+        git('add journal.json');
+        git('commit --amend -m Journal --quiet');
+        git('push --force --quiet origin HEAD:journal');
+      } catch (e) { console.error('push failed:', String(e.stderr || e.message).slice(0, 300)); }
+    }
+    lastPush = now;
+    dirty = false;
+  }
+}
+
+(async () => {
+  const end = Date.now() + DURATION * 1000;
+  do {
+    const t = Date.now();
+    try { await pass(); } catch (e) { console.error('pass failed:', e && e.stack || e); }
+    if (Date.now() >= end) break;
+    await sleep(Math.max(1, INTERVAL - (Date.now() - t) / 1000));
+  } while (Date.now() < end);
+  SC.swarm.close();
+  process.exit(0);
+})();

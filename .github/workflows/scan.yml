@@ -1,0 +1,55 @@
+# Сервер сканера (tools/worker.js): прохід кожні 30 с, один запуск ≈ 5 год 45 хв, наприкінці запускає
+# наступний. Розклад — запасний варіант, якщо ланцюжок перерветься. Журнал — гілка journal.
+name: Сканер
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Тривалість, с'
+        default: '20700'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      TZ: Europe/Kyiv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: journal
+          path: journal
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Scan
+        working-directory: journal
+        env:
+          PUBLISH: '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node ../tools/worker.js . "${{ github.event.inputs.duration || '20700' }}" 30
+      - name: Next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting=0
+          for s in queued pending waiting; do
+            n=$(gh run list -R "$GITHUB_REPOSITORY" --workflow scan.yml --status $s --json databaseId --jq 'length' || echo 0)
+            waiting=$((waiting + n))
+          done
+          if [ "$waiting" = "0" ]; then gh workflow run scan.yml --ref main -R "$GITHUB_REPOSITORY"; fi

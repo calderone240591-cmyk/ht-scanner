@@ -1,0 +1,359 @@
+// Сторінка сканера. Лайв — напряму з VBET кожні LIVE_MS (перерви, кутові, жовті, кф зараз).
+// xG 1-го тайму, зафіксовані рекомендації й статистика — із серверного журналу (tools/worker.js).
+(() => {
+  const { CFG, TYPES, TYPE_ORDER } = SC;
+  const LIVE_MS = 8000, JOURNAL_MS = 30000;
+  const COLORS = { itb: '#338ced', tb: '#e76624', cor: '#00a888', yc: '#d28e05' };
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (v, d = 2) => (v == null || !isFinite(v) ? '—' : Number(v).toFixed(d));
+  const money = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('uk-UA', { maximumFractionDigits: 0 })}`;
+  const sum = p => (p ? p[0] + p[1] : null);
+  const pad = n => String(n).padStart(2, '0');
+  const dt = s => { const d = new Date(s * 1000); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const ago = s => { const x = Math.max(0, Math.round(Date.now() / 1000 - s)); return x < 60 ? `${x} с тому` : x < 3600 ? `${Math.round(x / 60)} хв тому` : `${Math.round(x / 3600)} год тому`; };
+
+  const state = {
+    tab: 'live', live: [], liveAt: 0, liveErr: null, books: new Map(),
+    journal: null, journalAt: 0, journalErr: null,
+    period: 'all', type: 'all', quietOpen: false,
+  };
+
+  // ---------- назви ставок ----------
+  const betLabel = b => {
+    const line = b.line == null ? '' : ` ${b.line}`;
+    if (b.type === 'itb') return `ІТБ${b.team}${line}`;
+    return `${TYPES[b.type].name}${line}`;
+  };
+  const teamOf = (b, home, away) => (b.type === 'itb' ? (b.team === 1 ? home : away) : '');
+  const resChip = b => {
+    if (!b.res) return '<span class="chip run">в грі</span>';
+    if (b.res === 'none') return '<span class="chip muted">лінії не було</span>';
+    if (b.res === 'void') return '<span class="chip muted">немає даних</span>';
+    const s = Number(b.res);
+    const cls = s > 0 ? 'win' : s < 0 ? 'lose' : 'push';
+    const icon = s > 0 ? '✓' : s < 0 ? '✕' : '↺';
+    return `<span class="chip ${cls}">${icon} ${SC.RES[b.res]}</span>`;
+  };
+
+  // ---------- журнал ----------
+  async function loadJournal() {
+    try {
+      const src = new URLSearchParams(location.search).get('journal') || CFG.JOURNAL;
+      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(`журнал: ${r.status}`);
+      const j = await r.json();
+      if (j.version !== CFG.VERSION) throw new Error('журнал ще не створено');
+      const changed = !state.journal || state.journal.updatedAt !== j.updatedAt;
+      state.journal = j; state.journalAt = Date.now(); state.journalErr = null;
+      if (changed) { renderLive(); if (state.tab === 'stats') renderStats(); }
+    } catch (e) { state.journalErr = e.message; }
+    renderFeeds();
+  }
+
+  // ---------- лайв VBET ----------
+  let liveBusy = false;
+  async function loadLive() {
+    if (liveBusy) return;
+    liveBusy = true;
+    try {
+      const live = await SC.swarm.live();
+      const ids = live.filter(SC.isCandidate).map(m => m.id);
+      state.books = ids.length ? await SC.swarm.books(ids) : new Map();
+      state.live = live; state.liveAt = Date.now(); state.liveErr = null;
+    } catch (e) { state.liveErr = e.message; SC.swarm.close(); }
+    liveBusy = false;
+    renderFeeds();
+    renderLive();
+  }
+
+  function renderFeeds() {
+    const j = state.journal;
+    const vbOk = !state.liveErr && state.liveAt;
+    const srvAt = j && j.updatedAt ? Date.parse(j.updatedAt) / 1000 : 0;
+    const srvOk = srvAt && Date.now() / 1000 - srvAt < 300;
+    $('#feeds').innerHTML = `
+      <span class="feed ${vbOk ? 'ok' : 'bad'}" title="${esc(state.liveErr || '')}"><i></i>VBET лайв · ${vbOk ? `${state.live.length} матчів` : esc(state.liveErr || 'зʼєднання…')}</span>
+      <span class="feed ${srvOk ? 'ok' : srvAt ? 'warn' : 'bad'}" title="${esc(state.journalErr || '')}"><i></i>Сервер xG · ${srvAt ? ago(srvAt) : esc(state.journalErr || 'завантаження…')}</span>`;
+  }
+
+  // ---------- вкладка «Лайв» ----------
+  const jBets = () => (state.journal ? Object.values(state.journal.bets) : []);
+
+  function statLine(label, pair, ok, extra = '') {
+    const v = pair ? `<b>${sum(pair)}</b> <span class="dim">(${pair[0]}–${pair[1]})</span>` : '<span class="dim">немає даних</span>';
+    return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}"><span class="k">${label}</span><span class="v">${v}</span>${extra}</div>`;
+  }
+  function xgLine(r, ok) {
+    let v;
+    if (r && r.xg) v = r.xg.map(x => `<b class="${x > CFG.XG_MIN ? 'pos' : ''}">${fmt(x)}</b>`).join(' <span class="dim">–</span> ');
+    else if (r && r.fm) v = '<span class="dim">xG ще немає</span>';
+    else if (r) v = '<span class="dim">турнір без xG</span>';
+    else v = '<span class="dim">сервер шукає…</span>';
+    return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}"><span class="k">xG</span><span class="v">${v}</span></div>`;
+  }
+  const filterBadge = (ok, text) => `<span class="fb ${ok === true ? 'on' : ok === false ? 'off' : 'na'}">${ok === true ? '✓' : ok === false ? '✕' : '…'} ${text}</span>`;
+
+  function htCard(m) {
+    const r = state.journal && state.journal.ht[m.id];
+    const h = { xg: r ? r.xg : null, c: m.c, y: m.y };
+    const f = SC.filters(h);
+    const recs = SC.recs(h, state.books.get(m.id));
+    const saved = new Map(jBets().filter(b => b.gid === m.id).map(b => [b.id.split(':')[1], b]));
+    const rows = recs.map(rec => {
+      const b = saved.get(rec.key);
+      const shown = b && b.line != null ? b : rec;
+      const team = teamOf(rec, m.home, m.away);
+      return `<tr>
+        <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}</td>
+        <td class="num">${b && b.odds ? `<b>${fmt(b.odds)}</b>` : '<span class="dim">—</span>'}</td>
+        <td class="num">${rec.odds ? fmt(rec.odds) : '<span class="dim">немає лінії</span>'}</td></tr>`;
+    }).join('');
+    return `<article class="card ht">
+      <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
+      <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
+      <div class="stats">${xgLine(r, f.xg)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
+      <div class="fbs">${filterBadge(f.xg, `xG &gt; ${CFG.XG_MIN}`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
+      ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<p class="empty-s">Фільтри поки не виконані.</p>'}
+    </article>`;
+  }
+
+  function goCard(gid, bets) {
+    const m = state.live.find(x => x.id === gid);
+    const g = m ? { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y } : (state.journal.games || {})[gid];
+    const b0 = bets[0];
+    const live = !!m;
+    const snap = g || {};
+    const rows = bets.map(b => {
+      const n = SC.count(b, snap);
+      const team = teamOf(b, b0.home, b0.away);
+      const need = b.line == null ? '—' : `${Math.floor(b.line) + 1}+`;
+      return `<tr>
+        <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}</td>
+        <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
+        <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need}</span></td>
+        <td class="num">${resChip(b)}${b.how === 'early' && b.min ? ` <span class="dim">${b.min}'</span>` : ''}</td></tr>`;
+    }).join('');
+    const minute = live ? (m.ht ? 'Перерва' : m.minute ? `${m.minute}'` : esc(m.state)) : 'оновлення…';
+    return `<article class="card go">
+      <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
+      <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
+      <div class="stats">${statLine('Кутові', snap.c, null)}${statLine('Жовті', snap.y, null)}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
+      <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
+    </article>`;
+  }
+
+  function renderLive() {
+    if (state.tab !== 'live') return;
+    const el = $('#tab-live');
+    const cands = state.live.filter(SC.isCandidate);
+    const withSignal = [], quiet = [];
+    for (const m of cands) {
+      const r = state.journal && state.journal.ht[m.id];
+      const f = SC.filters({ xg: r ? r.xg : null, c: m.c, y: m.y });
+      (f.xg || f.cor || f.yc ? withSignal : quiet).push(m);
+    }
+    const open = jBets().filter(b => !b.res);
+    const htIds = new Set(cands.map(m => m.id));
+    const groups = new Map();
+    for (const b of open) { if (htIds.has(b.gid)) continue; if (!groups.has(b.gid)) groups.set(b.gid, []); groups.get(b.gid).push(b); }
+    const today = jBets().filter(b => b.res && b.settledAt > Date.now() / 1000 - 12 * 3600).sort((a, b) => b.settledAt - a.settledAt);
+
+    el.innerHTML = `
+      <div class="sec-h"><h2>Перерва 0:0 — зараз</h2><span class="cnt">${withSignal.length}</span><span class="hint">оновлення кожні ${LIVE_MS / 1000} с</span></div>
+      ${withSignal.length ? `<div class="grid">${withSignal.map(htCard).join('')}</div>`
+        : `<div class="empty">${state.liveAt ? 'Зараз немає матчів на перерві при 0:0, що пройшли хоча б один фільтр.' : 'Підключення до VBET…'}</div>`}
+      ${quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Перерва 0:0 без сигналу: ${quiet.length}</summary><div class="grid">${quiet.map(htCard).join('')}</div></details>` : ''}
+      <div class="sec-h"><h2>Другий тайм — ставки в грі</h2><span class="cnt">${groups.size}</span></div>
+      ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Немає ставок у грі.</div>'}
+      <div class="sec-h"><h2>Розраховані за 12 годин</h2><span class="cnt">${today.length}</span></div>
+      ${today.length ? betTable(today.slice(0, 40), false) : '<div class="empty">Поки нічого.</div>'}`;
+    const d = el.querySelector('details.quiet');
+    if (d) d.addEventListener('toggle', () => { state.quietOpen = d.open; });
+  }
+
+  // ---------- таблиця ставок ----------
+  function betTable(list, full) {
+    return `<div class="tbl-wrap"><table class="bets">
+      <thead><tr><th>Час</th><th>Матч</th><th>Ставка</th><th class="num">Кф</th><th class="num">Підсумок</th><th>Результат</th><th class="num">Прибуток, грн</th></tr></thead>
+      <tbody>${list.map(b => {
+        const team = teamOf(b, b.home, b.away);
+        const how = b.how === 'early' ? `достроково${b.min ? ` ${b.min}'` : ''}` : b.how === 'fotmob' ? 'після матчу' : b.how === 'vbet' ? 'після матчу (VBET)' : '';
+        return `<tr>
+          <td class="nowrap">${dt(b.at)}</td>
+          <td><div class="m">${esc(b.home)} — ${esc(b.away)}</div>${full ? `<div class="dim small">${esc(b.region ? `${b.region} · ` : '')}${esc(b.comp)}</div>` : ''}</td>
+          <td class="nowrap"><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim small">${esc(team)}</span>` : ''}</td>
+          <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
+          <td class="num">${b.final ?? '—'}</td>
+          <td>${resChip(b)}${how ? ` <span class="dim small">${how}</span>` : ''}</td>
+          <td class="num ${b.profit > 0 ? 'pos' : b.profit < 0 ? 'neg' : ''}">${b.res && b.odds ? money(b.profit) : '—'}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+
+  // ---------- вкладка «Статистика» ----------
+  const PERIODS = { all: ['Весь час', Infinity], d30: ['30 днів', 30], d7: ['7 днів', 7], d1: ['Сьогодні', 1] };
+  const counted = b => b.odds && ['1', '0.5', '0', '-0.5', '-1'].includes(b.res);
+
+  function renderStats() {
+    const el = $('#tab-stats');
+    const days = PERIODS[state.period][1];
+    const from = days === Infinity ? 0 : Date.now() / 1000 - days * 86400;
+    const settled = jBets().filter(b => b.res && b.at >= from);
+    const bets = settled.filter(counted).sort((a, b) => a.settledAt - b.settledAt);
+    const noLine = settled.filter(b => b.res === 'none' || b.res === 'void').length;
+
+    const agg = t => {
+      const L = bets.filter(b => b.type === t);
+      const profit = L.reduce((s, b) => s + b.profit, 0);
+      const w = L.filter(b => +b.res > 0).length, l = L.filter(b => +b.res < 0).length, p = L.length - w - l;
+      return { L, n: L.length, profit, w, l, p, roi: L.length ? (profit / (L.length * CFG.STAKE)) * 100 : null,
+        hit: L.length ? (w / L.length) * 100 : null, avg: L.length ? L.reduce((s, b) => s + b.odds, 0) / L.length : null };
+    };
+    const A = Object.fromEntries(TYPE_ORDER.map(t => [t, agg(t)]));
+    const totalP = bets.reduce((s, b) => s + b.profit, 0);
+
+    const tiles = TYPE_ORDER.map(t => {
+      const a = A[t], bank = CFG.BANK + a.profit;
+      return `<div class="tile" style="--c:${COLORS[t]}">
+        <div class="tile-h"><span class="dot" style="background:${COLORS[t]}"></span>${TYPES[t].name}<span class="dim small">${t === 'itb' || t === 'tb' ? `фільтр xG &gt; ${CFG.XG_MIN}` : t === 'cor' ? `кутових ≤ ${CFG.CORNERS_MAX}` : `жовтих ≤ ${CFG.YELLOW_MAX}`}</span></div>
+        <div class="bank">${bank.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} <small>грн</small></div>
+        <div class="delta ${a.profit > 0 ? 'pos' : a.profit < 0 ? 'neg' : ''}">${a.profit > 0 ? '▲' : a.profit < 0 ? '▼' : '•'} ${money(a.profit)} грн · ROI ${a.roi == null ? '—' : `${a.roi.toFixed(1)}%`}</div>
+        <dl><div><dt>Ставок</dt><dd>${a.n}</dd></div><div><dt>В / П / Пов</dt><dd>${a.w} / ${a.l} / ${a.p}</dd></div>
+        <div><dt>Прохід</dt><dd>${a.hit == null ? '—' : `${a.hit.toFixed(0)}%`}</dd></div><div><dt>Сер. кф</dt><dd>${fmt(a.avg)}</dd></div></dl>
+      </div>`;
+    }).join('');
+
+    const tableList = settled.filter(b => state.type === 'all' || b.type === state.type).sort((a, b) => b.settledAt - a.settledAt);
+    el.innerHTML = `
+      <div class="filters">
+        <div class="seg" data-k="period">${Object.entries(PERIODS).map(([k, [n]]) => `<button data-v="${k}" class="${state.period === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <span class="hint">Депозит ${CFG.BANK.toLocaleString('uk-UA')} грн на кожну рекомендацію окремо · ставка ${CFG.STAKE} грн</span>
+      </div>
+      <div class="tiles">${tiles}</div>
+      <div class="summary">Разом: <b class="${totalP > 0 ? 'pos' : totalP < 0 ? 'neg' : ''}">${money(totalP)} грн</b> за ${bets.length} ставок${noLine ? ` · без лінії / без даних: ${noLine} (не враховано)` : ''}</div>
+      <div class="panel"><div class="panel-h"><h3>Банк за рекомендаціями</h3><span class="hint">грн · по горизонталі — номер розрахованої ставки</span></div>${chart(A)}</div>
+      <div class="panel">
+        <div class="panel-h"><h3>Ставки</h3>
+          <div class="seg" data-k="type"><button data-v="all" class="${state.type === 'all' ? 'on' : ''}">Усі</button>${TYPE_ORDER.map(t => `<button data-v="${t}" class="${state.type === t ? 'on' : ''}"><span class="dot" style="background:${COLORS[t]}"></span>${TYPES[t].name}</button>`).join('')}</div>
+          <button class="btn" id="csv">CSV</button></div>
+        ${tableList.length ? betTable(tableList.slice(0, 500), true) : '<div class="empty">Ще немає розрахованих ставок. Сервер фіксує рекомендації на перерві й розраховує їх після матчу.</div>'}
+      </div>`;
+
+    el.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      state[seg.dataset.k] = b.dataset.v; renderStats();
+    }));
+    el.querySelector('#csv').addEventListener('click', () => csv(tableList));
+    bindChart(el);
+  }
+
+  // ---------- графік банку ----------
+  const W = 1200, H = 320, PL = 56, PR = 90, PT = 14, PB = 28;
+  let chartData = null;
+  function chart(A) {
+    const series = TYPE_ORDER.map(t => {
+      let bank = CFG.BANK;
+      const pts = [[0, bank]];
+      A[t].L.forEach((b, i) => { bank += b.profit; pts.push([i + 1, bank]); });
+      return { t, pts };
+    });
+    const maxN = Math.max(1, ...series.map(s => s.pts.length - 1));
+    const vals = series.flatMap(s => s.pts.map(p => p[1]));
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const padV = Math.max(50, (hi - lo) * 0.12); lo -= padV; hi += padV;
+    const x = i => PL + (i / maxN) * (W - PL - PR), y = v => PT + (1 - (v - lo) / (hi - lo)) * (H - PT - PB);
+    chartData = { series, maxN, x, y };
+    const step = niceStep((hi - lo) / 4);
+    let grid = '';
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      grid += `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" class="${Math.abs(v - CFG.BANK) < 1e-6 ? 'base' : 'grid'}"/><text x="${PL - 8}" y="${y(v) + 4}" class="ax" text-anchor="end">${Math.round(v).toLocaleString('uk-UA')}</text>`;
+    }
+    const xt = [0, Math.round(maxN / 2), maxN].filter((v, i, a) => a.indexOf(v) === i).map(i => `<text x="${x(i)}" y="${H - 8}" class="ax" text-anchor="middle">${i}</text>`).join('');
+    // Підписи на кінцях ліній; розсуваємо, щоб не налазили.
+    const ends = series.map(s => ({ t: s.t, yy: y(s.pts[s.pts.length - 1][1]), xx: x(s.pts.length - 1) })).sort((a, b) => a.yy - b.yy);
+    for (let i = 1; i < ends.length; i++) if (ends[i].yy - ends[i - 1].yy < 14) ends[i].yy = ends[i - 1].yy + 14;
+    const lines = series.map(s => `<path d="${s.pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('')}" stroke="${COLORS[s.t]}" class="ln"/>`).join('');
+    const labels = ends.map(e => `<text x="${W - PR + 8}" y="${e.yy + 4}" class="lbl">${TYPES[e.t].name}</text><circle cx="${e.xx}" cy="${y(series.find(s => s.t === e.t).pts.slice(-1)[0][1])}" r="4" fill="${COLORS[e.t]}" stroke="#141a22" stroke-width="2"/>`).join('');
+    return `<div class="legend">${TYPE_ORDER.map(t => `<span><i style="background:${COLORS[t]}"></i>${TYPES[t].name}</span>`).join('')}</div>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Банк за рекомендаціями">
+        ${grid}${xt}
+        ${lines}${labels}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${H - PB}" visibility="hidden"/>
+        <rect class="hit" x="${PL}" y="${PT}" width="${W - PL - PR}" height="${H - PT - PB}" fill="transparent"/>
+      </svg>`;
+  }
+  function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)); const n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+  function bindChart(el) {
+    const svg = el.querySelector('svg.chart'); if (!svg || !chartData) return;
+    const tip = $('#tip'), cross = svg.querySelector('.cross');
+    const move = e => {
+      const r = svg.getBoundingClientRect();
+      const sx = ((e.clientX - r.left) / r.width) * W;
+      const { maxN, x } = chartData;
+      const i = Math.max(0, Math.min(maxN, Math.round(((sx - PL) / (W - PL - PR)) * maxN)));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      tip.innerHTML = `<div class="tip-h">Після ставки №${i}</div>${chartData.series.map(s => {
+        const p = s.pts[Math.min(i, s.pts.length - 1)];
+        return `<div><i style="background:${COLORS[s.t]}"></i>${TYPES[s.t].name}<b>${Math.round(p[1]).toLocaleString('uk-UA')}</b></div>`;
+      }).join('')}`;
+      tip.hidden = false;
+      const tx = Math.min(window.innerWidth - tip.offsetWidth - 8, e.clientX + 14);
+      tip.style.left = `${tx}px`; tip.style.top = `${e.clientY + 14}px`;
+    };
+    const hit = svg.querySelector('.hit');
+    hit.addEventListener('pointermove', move);
+    hit.addEventListener('pointerleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); });
+  }
+
+  function csv(list) {
+    const head = ['Час', 'Турнір', 'Господарі', 'Гості', 'Ставка', 'Лінія', 'Кф', 'xG 1т', 'Кутові 1т', 'Жовті 1т', 'Підсумок', 'Результат', 'Як розраховано', 'Прибуток'];
+    const rows = list.map(b => [dt(b.at), `${b.region ? `${b.region} · ` : ''}${b.comp}`, b.home, b.away, betLabel(b).replace(/ [\d.]+$/, ''), b.line ?? '', b.odds ?? '',
+      b.h && b.h.xg ? b.h.xg.join('-') : '', b.h && b.h.c ? sum(b.h.c) : '', b.h && b.h.y ? sum(b.h.y) : '', b.final ?? '',
+      SC.RES[b.res] || b.res, b.how || '', b.profit ?? '']);
+    const text = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }));
+    a.download = `skaner-0-0-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // ---------- вкладка «Правила» ----------
+  function renderRules() {
+    $('#tab-rules').innerHTML = `<div class="panel rules">
+      <h3>Які матчі потрапляють у сканер</h3>
+      <p>Футбольні матчі лайву VBET усіх чемпіонатів, які пішли на перерву з рахунком <b>0:0</b>. Жіночі матчі, кіберфутбол і симуляції відкидаються.</p>
+      <h3>Фільтри (кожен окремий — вистачає одного)</h3>
+      <table class="recs"><thead><tr><th>Фільтр за 1-й тайм</th><th>Рекомендація</th><th>Лінія</th></tr></thead><tbody>
+        <tr><td>xG &gt; ${CFG.XG_MIN} хоча б в однієї команди</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ і <span class="dot" style="background:${COLORS.itb}"></span>ІТБ команди з таким xG</td><td>ТБ ${CFG.GOAL_LINE} матчу, ІТБ ${CFG.GOAL_LINE}</td></tr>
+        <tr><td>Кутових ${CFG.CORNERS_MAX} або менше</td><td><span class="dot" style="background:${COLORS.cor}"></span>ТБ кутових</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
+        <tr><td>Жовтих ${CFG.YELLOW_MAX} або менше</td><td><span class="dot" style="background:${COLORS.yc}"></span>ТБ жовтих карток</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
+      </tbody></table>
+      <h3>Звідки дані</h3>
+      <p><b>VBET</b> — лайв, рахунок, кутові, жовті й коефіцієнти; сторінка оновлює їх кожні ${LIVE_MS / 1000} с. <b>FotMob</b> — xG за 1-й тайм (є не в усіх турнірах; де xG немає, працюють лише фільтри кутових і жовтих).</p>
+      <h3>Статистика</h3>
+      <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.
+      Депозит ${CFG.BANK.toLocaleString('uk-UA')} грн окремо на кожну з чотирьох рекомендацій, ставка ${CFG.STAKE} грн. Рекомендації без лінії у VBET у статистику не входять.</p>
+    </div>`;
+  }
+
+  // ---------- вкладки ----------
+  function showTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
+    document.querySelectorAll('.tab').forEach(s => { s.hidden = s.id !== `tab-${tab}`; });
+    if (tab === 'live') renderLive(); else if (tab === 'stats') renderStats(); else renderRules();
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    history.replaceState(null, '', b.dataset.tab === 'live' ? location.pathname + location.search : `#${b.dataset.tab}`);
+    showTab(b.dataset.tab);
+  }));
+
+  renderFeeds();
+  showTab(['stats', 'rules'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live');
+  loadLive(); loadJournal();
+  setInterval(loadLive, LIVE_MS);
+  setInterval(loadJournal, JOURNAL_MS);
+  setInterval(renderFeeds, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadLive(); loadJournal(); } });
+})();
