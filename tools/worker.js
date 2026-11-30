@@ -33,6 +33,8 @@ let J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
 if (fs.existsSync(FILE)) { try { J = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {} }
 if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
 J.ht = J.ht || {}; J.games = J.games || {};
+// Записи старої версії сервера без лінії VBET — це не ставки.
+for (const [id, b] of Object.entries(J.bets)) if (b.res === 'none') delete J.bets[id];
 
 let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0;
 
@@ -90,6 +92,8 @@ async function pass() {
     for (const rec of SC.recs({ xg: r.xg, c: r.c, y: r.y }, books.get(m.id))) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];
+      // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
+      if (!b && rec.odds == null) continue;
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
           ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: r.xg, c: r.c, y: r.y }, res: null };

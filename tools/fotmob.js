@@ -80,7 +80,9 @@ async function attachXg(recs) {
     if (!r.fm) continue;
     try {
       const x = await details(r.fm, r.fmFlip);
+      delete r.fmError;
       if (x.xg1) r.xg = x.xg1.map(v => Math.round(v * 100) / 100);
+      else r.noXg = true;   // турнір є у FotMob, але xG там не рахують (зазвичай не топ-ліга)
     } catch (e) { r.fmError = e.message; }
   }
 }

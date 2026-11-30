@@ -113,8 +113,9 @@
   function xgLine(r, ok) {
     let v;
     if (r && r.xg) v = r.xg.map(x => `<b class="${x > CFG.XG_MIN ? 'pos' : ''}">${fmt(x)}</b>`).join(' <span class="dim">–</span> ');
+    else if (r && r.fm && r.noXg) v = '<span class="dim">ліга без xG</span>';
     else if (r && r.fm) v = '<span class="dim">xG ще немає</span>';
-    else if (r) v = '<span class="dim">турнір без xG</span>';
+    else if (r) v = '<span class="dim">ліга без xG</span>';
     else v = '<span class="dim">сервер шукає…</span>';
     return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}"><span class="k">xG</span><span class="v">${v}</span></div>`;
   }
@@ -133,7 +134,7 @@
       return `<tr>
         <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}</td>
         <td class="num">${b && b.odds ? `<b>${fmt(b.odds)}</b>` : '<span class="dim">—</span>'}</td>
-        <td class="num">${rec.odds ? fmt(rec.odds) : '<span class="dim">немає лінії</span>'}</td></tr>`;
+        <td class="num">${rec.odds ? fmt(rec.odds) : '<span class="dim">VBET не дає ринку</span>'}</td></tr>`;
     }).join('');
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
@@ -174,11 +175,15 @@
     if (state.tab !== 'live') return;
     const el = $('#tab-live');
     const cands = state.live.filter(SC.isCandidate);
-    const withSignal = [], quiet = [];
+    // Головний список — матчі, де є хоча б одна рекомендація з кф VBET (зараз або вже зафіксована сервером).
+    const withSignal = [], noMarket = [], quiet = [];
+    const savedGids = new Set(jBets().map(b => b.gid));
     for (const m of cands) {
       const r = state.journal && state.journal.ht[m.id];
-      const f = SC.filters({ xg: r ? r.xg : null, c: m.c, y: m.y });
-      (f.xg || f.cor || f.yc ? withSignal : quiet).push(m);
+      const recs = SC.recs({ xg: r ? r.xg : null, c: m.c, y: m.y }, state.books.get(m.id));
+      if (recs.some(x => x.odds) || savedGids.has(m.id)) withSignal.push(m);
+      else if (recs.length) noMarket.push(m);
+      else quiet.push(m);
     }
     const open = jBets().filter(b => !b.res);
     const htIds = new Set(cands.map(m => m.id));
@@ -189,8 +194,8 @@
     el.innerHTML = `
       <div class="sec-h"><h2>Перерва 0:0 — зараз</h2><span class="cnt">${withSignal.length}</span><span class="hint">оновлення кожні ${LIVE_MS / 1000} с</span></div>
       ${withSignal.length ? `<div class="grid">${withSignal.map(htCard).join('')}</div>`
-        : `<div class="empty">${state.liveAt ? 'Зараз немає матчів на перерві при 0:0, що пройшли хоча б один фільтр.' : 'Підключення до VBET…'}</div>`}
-      ${quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Перерва 0:0 без сигналу: ${quiet.length}</summary><div class="grid">${quiet.map(htCard).join('')}</div></details>` : ''}
+        : `<div class="empty">${state.liveAt ? 'Зараз немає матчів на перерві при 0:0 з рекомендацією, на яку VBET дає кф.' : 'Підключення до VBET…'}</div>`}
+      ${noMarket.length || quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Інші матчі на перерві 0:0: ${noMarket.length} — фільтр пройдено, але VBET не дає ринку · ${quiet.length} — фільтри не пройдено</summary><div class="grid">${noMarket.concat(quiet).map(htCard).join('')}</div></details>` : ''}
       <div class="sec-h"><h2>Другий тайм — ставки в грі</h2><span class="cnt">${groups.size}</span></div>
       ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Немає ставок у грі.</div>'}
       <div class="sec-h"><h2>Розраховані за 12 годин</h2><span class="cnt">${today.length}</span></div>
@@ -356,7 +361,8 @@
         <tr><td>Жовтих ${CFG.YELLOW_MAX} або менше</td><td><span class="dot" style="background:${COLORS.yc}"></span>ТБ жовтих карток</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
       </tbody></table>
       <h3>Звідки дані</h3>
-      <p><b>VBET</b> — лайв, рахунок, кутові, жовті й коефіцієнти; сторінка оновлює їх кожні ${LIVE_MS / 1000} с. <b>FotMob</b> — xG за 1-й тайм (є не в усіх турнірах; де xG немає, працюють лише фільтри кутових і жовтих).</p>
+      <p><b>VBET</b> — лайв, рахунок, кутові, жовті й коефіцієнти; сторінка оновлює їх кожні ${LIVE_MS / 1000} с. <b>FotMob</b> — xG за 1-й тайм. xG рахують лише в топ-лігах (АПЛ, Ла Ліга, Серія А, Бундесліга, Ліга 1, Суперліга Туреччини, MLS тощо); у решті матчів фільтр xG не спрацьовує, тож ТБ та ІТБ там не рекомендуються.
+      Ринки на кутові й жовті VBET теж відкриває переважно в топ-матчах: якщо фільтр пройдено, а ринку немає — матч показано окремо, і в статистику він не йде.</p>
       <h3>Статистика</h3>
       <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.
       Депозит ${CFG.BANK.toLocaleString('uk-UA')} грн окремо на кожну з чотирьох рекомендацій, ставка ${CFG.STAKE} грн. Рекомендації без лінії у VBET у статистику не входять.</p>
