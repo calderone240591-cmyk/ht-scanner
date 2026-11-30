@@ -1,0 +1,97 @@
+// Демо-режим (?demo=1): вигадані дані, щоб показати, як виглядають усі ситуації сканера.
+// Підміняє VBET і серверний журнал; справжні дані й статистику не чіпає.
+(() => {
+  const now = Math.floor(Date.now() / 1000);
+  const P = (a, b) => [a, b];
+  const live = [
+    // 1. Топ-ліга: справжній xG FotMob; на перерві VBET закрив ринки кутових і карток.
+    { id: 101, comp: 'Serie A', region: 'Italy', home: 'Napoli', away: 'Torino', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+      score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(1, 0), r: P(0, 0), sot: P(4, 1), blk: P(2, 0), da: P(24, 9) },
+    // 2. Нижча ліга без xG у FotMob: оцінка за ударами в площину.
+    { id: 102, comp: 'Liga 2', region: 'Romania', home: 'FC Arges', away: 'Chindia Targoviste', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+      score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(1, 1), r: P(0, 0), sot: P(4, 1), blk: null, da: P(21, 12) },
+    // 3. Лише небезпечні атаки; кутових і жовтих мало, але VBET не дає ринків.
+    { id: 103, comp: 'Premier League', region: 'Kenya', home: 'Gor Mahia', away: 'Tusker FC', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+      score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(0, 0), r: P(0, 0), sot: null, blk: null, da: P(14, 11) },
+    // 4. Без сигналу: xG малий, кутових і жовтих багато.
+    { id: 104, comp: 'Eredivisie', region: 'Netherlands', home: 'Heerenveen', away: 'Sparta Rotterdam', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+      score: P(0, 0), s1: P(0, 0), c: P(4, 3), y: P(2, 1), r: P(0, 0), sot: P(1, 1), blk: null, da: P(12, 10) },
+    // 5. Другий тайм, 0:0: ставки в грі, кутові й жовті взято на 47-й (на перерві ринків не було).
+    { id: 105, comp: 'LaLiga', region: 'Spain', home: 'Getafe', away: 'Alaves', ts: now - 4800, state: 'set2', ht: false, minute: 61,
+      score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(2, 1), r: P(0, 0) },
+    // 6. Другий тайм, гол на 63-й: ТБ та ІТБ зайшли достроково.
+    { id: 106, comp: '2. Bundesliga', region: 'Germany', home: 'Hamburger SV', away: 'Paderborn', ts: now - 5100, state: 'set2', ht: false, minute: 71,
+      score: P(1, 0), s1: P(0, 0), c: P(5, 3), y: P(2, 2), r: P(0, 0) },
+    // Жіночий матч на перерві 0:0 — сканер його ігнорує.
+    { id: 107, comp: 'England. WSL', region: 'England', home: 'Arsenal (W)', away: 'Chelsea (W)', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+      score: P(0, 0), s1: P(0, 0), c: P(1, 0), y: P(0, 0), r: P(0, 0) },
+  ];
+  const books = {
+    101: { tb: [{ line: 0.5, odds: 1.42 }, { line: 1.5, odds: 2.55 }], itb1: [{ line: 0.5, odds: 1.74 }], itb2: [{ line: 0.5, odds: 3.1 }] },
+    102: { tb: [{ line: 0.5, odds: 1.47 }, { line: 1.5, odds: 2.7 }], itb1: [{ line: 0.5, odds: 1.9 }], itb2: [{ line: 0.5, odds: 2.6 }] },
+    103: { tb: [{ line: 0.5, odds: 1.55 }], itb1: [{ line: 0.5, odds: 2.2 }], itb2: [{ line: 0.5, odds: 2.4 }] },
+    104: { tb: [{ line: 0.5, odds: 1.5 }], cor: [{ line: 10.5, odds: 1.85 }], yc: [{ line: 4.5, odds: 1.9 }] },
+  };
+  const base = (id, m, extra) => ({ gid: m.id, ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, res: null, id, ...extra });
+  const m = Object.fromEntries(live.map(x => [x.id, x]));
+  const bets = {};
+  const add = b => { bets[b.id] = b; };
+  // Наполі: ТБ та ІТБ1 сервер уже зафіксував на перерві.
+  add(base('101:tb', m[101], { type: 'tb', line: 0.5, odds: 1.44, at: now - 120, h: { xg: [0.94, 0.22], xgSrc: 'fotmob', c: [1, 1], y: [1, 0] } }));
+  add(base('101:itb1', m[101], { type: 'itb', team: 1, line: 0.5, odds: 1.76, at: now - 120, h: { xg: [0.94, 0.22], xgSrc: 'fotmob', c: [1, 1], y: [1, 0] } }));
+  // Арджеш: за оцінкою xG.
+  add(base('102:tb', m[102], { type: 'tb', line: 0.5, odds: 1.48, at: now - 90, h: { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] } }));
+  add(base('102:itb1', m[102], { type: 'itb', team: 1, line: 0.5, odds: 1.92, at: now - 90, h: { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] } }));
+  // Хетафе: ставки в грі.
+  const hG = { xg: [0.83, 0.37], xgSrc: 'fotmob', c: [2, 1], y: [1, 0] };
+  add(base('105:tb', m[105], { type: 'tb', line: 0.5, odds: 1.40, at: now - 1500, h: hG }));
+  add(base('105:itb1', m[105], { type: 'itb', team: 1, line: 0.5, odds: 1.81, at: now - 1500, h: hG }));
+  add(base('105:cor', m[105], { type: 'cor', line: 8.5, odds: 1.83, at: now - 1000, late: 47, h: hG }));
+  add(base('105:yc', m[105], { type: 'yc', line: 3.5, odds: 1.88, at: now - 1000, late: 47, h: hG }));
+  // Гамбург: зайшли достроково на 63-й, кутові ще в грі.
+  const hH = { xg: [0.86, 0.27], xgSrc: 'shots', c: [1, 2], y: [0, 1] };
+  add(base('106:tb', m[106], { type: 'tb', line: 0.5, odds: 1.47, at: now - 2000, res: '1', how: 'early', min: 63, final: 1, profit: 23.5, settledAt: now - 480, h: hH }));
+  add(base('106:itb1', m[106], { type: 'itb', team: 1, line: 0.5, odds: 1.95, at: now - 2000, res: '1', how: 'early', min: 63, final: 1, profit: 47.5, settledAt: now - 480, h: hH }));
+  add(base('106:cor', m[106], { type: 'cor', line: 9.5, odds: 1.86, at: now - 1900, late: 46, h: hH }));
+  add(base('106:yc', m[106], { type: 'yc', line: 3.5, odds: 1.79, at: now - 1900, late: 46, res: '1', how: 'early', min: 66, final: 4, profit: 39.5, settledAt: now - 300, h: hH }));
+  // Розраховані сьогодні.
+  const done = (id, home, away, comp, region, type, line, odds, res, how, min, final, src, ago, team) => {
+    const s = Number(res);
+    add({ id, gid: id, type, team: team || null, line, odds, at: now - ago - 3000, settledAt: now - ago, ts: now - ago - 5000, comp, region, home, away, res, how, min, final,
+      profit: Math.round((s > 0 ? 50 * s * (odds - 1) : 50 * s) * 100) / 100, h: { xg: [0.9, 0.3], xgSrc: src, c: [1, 2], y: [0, 1] } });
+  };
+  done('d1:tb', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'tb', 0.5, 1.38, '1', 'early', 52, 1, 'fotmob', 1800);
+  done('d1:itb1', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'itb', 0.5, 1.70, '1', 'early', 52, 1, 'fotmob', 1800, 1);
+  done('d2:cor', 'Lens', 'Nantes', 'Ligue 1', 'France', 'cor', 9, 1.84, '0', 'fotmob', null, 9, 'fotmob', 4200);
+  done('d3:yc', 'Rayo Vallecano', 'Osasuna', 'LaLiga', 'Spain', 'yc', 4.5, 1.92, '-1', 'fotmob', null, 4, 'fotmob', 6000);
+  done('d4:tb', 'Dinamo Batumi', 'Torpedo Kutaisi', 'Erovnuli Liga', 'Georgia', 'tb', 0.5, 1.52, '-1', 'vbet', null, 0, 'attacks', 7400);
+  done('d5:cor', 'Fulham', 'Brentford', 'Premier League', 'England', 'cor', 8.75, 1.88, '0.5', 'fotmob', null, 9, 'fotmob', 9000);
+  // Історія для графіка й плиток статистики.
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const types = ['itb', 'tb', 'cor', 'yc'];
+  const teams = [['Torino', 'Lecce'], ['Rennes', 'Brest'], ['Celta', 'Betis'], ['Wolves', 'Everton'], ['Mainz', 'Augsburg'], ['Utrecht', 'Twente'], ['Braga', 'Famalicao'], ['Kasimpasa', 'Rizespor']];
+  for (let i = 0; i < 96; i++) {
+    const t = types[i % 4], est = (t === 'tb' || t === 'itb') && i % 3 === 0;
+    const odds = +(t === 'tb' ? 1.32 + rnd() * 0.3 : 1.65 + rnd() * 0.5).toFixed(2);
+    const p = t === 'tb' ? (est ? 0.66 : 0.76) : t === 'itb' ? (est ? 0.5 : 0.6) : 0.54;
+    const win = rnd() < p, [home, away] = teams[i % teams.length];
+    const at = now - 86400 * 24 + i * 21000;
+    add({ id: `h${i}:${t}`, gid: 1000 + i, type: t, team: t === 'itb' ? 1 : null, line: t === 'cor' ? 8.5 : t === 'yc' ? 3.5 : 0.5, odds, at, settledAt: at + 3600, ts: at - 3000,
+      comp: 'Demo League', region: 'Demo', home, away, res: win ? '1' : '-1', how: win ? 'early' : 'fotmob', min: win ? 50 + (i % 38) : null, final: win ? 1 : 0,
+      profit: win ? Math.round(50 * (odds - 1) * 100) / 100 : -50, h: { xg: [0.9, 0.3], xgSrc: est ? 'shots' : 'fotmob', c: [1, 1], y: [0, 1] } });
+  }
+  const journal = {
+    version: SC.CFG.VERSION, updatedAt: new Date().toISOString(), bets,
+    ht: {
+      101: { id: 101, fm: 1, xg: [0.94, 0.22], seen: now - 150 },
+      102: { id: 102, fm: null, fmTried: now - 140, seen: now - 150 },
+      103: { id: 103, fm: null, fmTried: now - 140, seen: now - 150 },
+      104: { id: 104, fm: 2, xg: [0.38, 0.29], seen: now - 150 },
+      105: { id: 105, fm: 3, xg: [0.83, 0.37], seen: now - 2400 },
+      106: { id: 106, fm: null, fmTried: now - 2600, seen: now - 2700 },
+    },
+    games: {},
+  };
+  SC.demo = { journal };
+  SC.swarm = { live: async () => live, books: async ids => new Map(ids.map(id => [id, books[id] || {}])), close() {} };
+})();

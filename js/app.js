@@ -47,6 +47,7 @@
     return state.live.filter(SC.isCandidate).some(m => !ht[m.id] || (ht[m.id].fm && !ht[m.id].xg));
   };
   async function fetchJournal() {
+    if (SC.demo) return { ...SC.demo.journal, updatedAt: SC.demo.journal.updatedAt };
     const custom = new URLSearchParams(location.search).get('journal');
     if (!custom && needFresh() && Date.now() > apiBlockedUntil) {
       try {
@@ -138,7 +139,9 @@
       return `<tr>
         <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${b ? srcMark(b) : (ex && ex.src !== 'fotmob' && (rec.type === 'tb' || rec.type === 'itb') ? ' <span class="est">xG≈</span>' : '')}</td>
         <td class="num">${b && b.odds ? `<b>${fmt(b.odds)}</b>` : '<span class="dim">—</span>'}</td>
-        <td class="num">${rec.odds ? fmt(rec.odds) : '<span class="dim">VBET не дає ринку</span>'}</td></tr>`;
+        <td class="num">${rec.odds ? fmt(rec.odds) : (rec.type === 'cor' || rec.type === 'yc') && m.ht
+          ? '<span class="dim" title="VBET закрив ринок на перерву; сервер візьме кф на початку 2-го тайму">закрито на перерву</span>'
+          : '<span class="dim">VBET не дає ринку</span>'}</td></tr>`;
     }).join('');
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
@@ -405,6 +408,7 @@
     showTab(b.dataset.tab);
   }));
 
+  if (SC.demo) document.body.insertAdjacentHTML('afterbegin', '<div class="demo-bar">ДЕМО — вигадані дані, щоб показати, як виглядає сканер. <a href="./">Відкрити справжній сканер →</a></div>');
   renderFeeds();
   showTab(['stats', 'rules'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live');
   loadLive(); loadJournal(true);

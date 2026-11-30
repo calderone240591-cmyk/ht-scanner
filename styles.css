@@ -27,6 +27,9 @@ b { font-weight: 650; }
 .neg { color: var(--neg); }
 .nowrap { white-space: nowrap; }
 
+.demo-bar { background: #3a2a05; color: #fbd36b; text-align: center; padding: 7px 12px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #5a420c; }
+.demo-bar a { color: #fff; margin-left: 8px; }
+
 /* ---------- шапка ---------- */
 .top {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
