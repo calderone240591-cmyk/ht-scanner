@@ -130,18 +130,26 @@
     const ex = xgNow(m);
     const h = { xg: ex ? ex.xg : null, c: m.c, y: m.y };
     const f = SC.filters(h);
-    const recs = SC.recs(h, state.books.get(m.id));
-    const saved = new Map(jBets().filter(b => b.gid === m.id).map(b => [b.id.split(':')[1], b]));
-    const rows = recs.map(rec => {
-      const b = saved.get(rec.key);
-      const shown = b && b.line != null ? b : rec;
+    const book = state.books.get(m.id);
+    const recs = SC.recs(h, book);
+    // Якщо сервер уже зафіксував лінії групи — показуємо саме їх (з поточним кф), інакше — що радить VBET зараз.
+    const savedAll = jBets().filter(b => b.gid === m.id);
+    const grps = [...new Set(recs.map(r => r.grp).concat(savedAll.map(SC.grpOf)))];
+    const items = [];
+    for (const g of grps) {
+      const saved = savedAll.filter(b => SC.grpOf(b) === g).sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+      const gr = recs.filter(r => r.grp === g);
+      if (saved.length) saved.forEach(b => items.push({ b, rec: b, cur: (gr.find(r => r.line === b.line) || {}).odds ?? SC.oddsAt(book, g, b.line) }));
+      else gr.forEach(rec => items.push({ b: null, rec, cur: rec.odds }));
+    }
+    const rows = items.map(({ b, rec, cur }) => {
       const team = teamOf(rec, m.home, m.away);
       return `<tr>
-        <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(shown))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${b ? srcMark(b) : (ex && ex.src !== 'fotmob' && (rec.type === 'tb' || rec.type === 'itb') ? ' <span class="est">xG≈</span>' : '')}</td>
+        <td><span class="dot" style="background:${COLORS[rec.type]}"></span>${esc(betLabel(rec))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${b ? srcMark(b) : (ex && ex.src !== 'fotmob' && (rec.type === 'tb' || rec.type === 'itb') ? ' <span class="est">xG≈</span>' : '')}</td>
         <td class="num">${b && b.odds ? `<b>${fmt(b.odds)}</b>` : '<span class="dim">—</span>'}</td>
-        <td class="num">${rec.odds ? fmt(rec.odds) : (rec.type === 'cor' || rec.type === 'yc') && m.ht
+        <td class="num">${cur ? fmt(cur) : b ? '<span class="dim">—</span>' : (rec.type === 'cor' || rec.type === 'yc') && m.ht
           ? '<span class="dim" title="VBET закрив ринок на перерву; сервер візьме кф на початку 2-го тайму">закрито на перерву</span>'
-          : '<span class="dim">VBET не дає ринку</span>'}</td></tr>`;
+          : `<span class="dim">немає кф від ${fmt(CFG.MIN_ODDS)}</span>`}</td></tr>`;
     }).join('');
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
@@ -374,7 +382,7 @@
       <p>Футбольні матчі лайву VBET усіх чемпіонатів, які пішли на перерву з рахунком <b>0:0</b>. Жіночі матчі, кіберфутбол і симуляції відкидаються.</p>
       <h3>Фільтри (кожен окремий — вистачає одного)</h3>
       <table class="recs"><thead><tr><th>Фільтр за 1-й тайм</th><th>Рекомендація</th><th>Лінія</th></tr></thead><tbody>
-        <tr><td>xG &gt; ${CFG.XG_MIN} хоча б в однієї команди</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ і <span class="dot" style="background:${COLORS.itb}"></span>ІТБ команди з таким xG</td><td>ТБ ${CFG.GOAL_LINE} матчу, ІТБ ${CFG.GOAL_LINE}</td></tr>
+        <tr><td>xG &gt; ${CFG.XG_MIN} хоча б в однієї команди</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ і <span class="dot" style="background:${COLORS.itb}"></span>ІТБ команди з таким xG</td><td>дві лінії з кф від ${fmt(CFG.MIN_ODDS)}: 0.5 і 1.5; якщо кф на 0.5 нижче ${fmt(CFG.MIN_ODDS)} — 1.5 і 2.5</td></tr>
         <tr><td>Кутових ${CFG.CORNERS_MAX} або менше</td><td><span class="dot" style="background:${COLORS.cor}"></span>ТБ кутових</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
         <tr><td>Жовтих ${CFG.YELLOW_MAX} або менше</td><td><span class="dot" style="background:${COLORS.yc}"></span>ТБ жовтих карток</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
       </tbody></table>
@@ -389,7 +397,7 @@
       <p>Кожен фільтр дає свою рекомендацію: xG — ТБ та ІТБ, кутові — ТБ кутових, жовті — ТБ жовтих. Якщо збіглося кілька фільтрів — рекомендуються всі відповідні ставки одразу.
       Ринки на кутові й жовті VBET теж відкриває переважно в топ-матчах: якщо фільтр пройдено, а ринку немає — матч показано окремо, і в статистику він не йде.</p>
       <p>На перерві VBET часто тимчасово закриває ринки кутових і карток. Тоді сервер чекає, поки їх відкриють на початку 2-го тайму (до ${CFG.LATE_MIN}-ї хвилини, якщо рахунок досі 0:0): фільтр — за статистикою 1-го тайму, лінія — вище вже набраного. Хвилину, на якій узято кф, показано біля кф.
-      Якщо лінії ТБ/ІТБ 0.5 немає, береться найнижча доступна лінія «більше».</p>
+      Кф у рекомендації — лише від ${fmt(CFG.MIN_ODDS)} (для всіх чотирьох видів). ТБ та ІТБ — дві найнижчі лінії x.5 з таким кф; лінії фіксуються один раз на перерві й більше не змінюються.</p>
       <h3>Статистика</h3>
       <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.
       Депозит ${CFG.BANK.toLocaleString('uk-UA')} грн окремо на кожну з чотирьох рекомендацій, ставка ${CFG.STAKE} грн. Рекомендації без лінії у VBET у статистику не входять.</p>

@@ -27,8 +27,9 @@
       score: P(0, 0), s1: P(0, 0), c: P(1, 0), y: P(0, 0), r: P(0, 0) },
   ];
   const books = {
-    101: { tb: [{ line: 0.5, odds: 1.42 }, { line: 1.5, odds: 2.55 }], itb1: [{ line: 0.5, odds: 1.74 }], itb2: [{ line: 0.5, odds: 3.1 }] },
-    102: { tb: [{ line: 0.5, odds: 1.47 }, { line: 1.5, odds: 2.7 }], itb1: [{ line: 0.5, odds: 1.9 }], itb2: [{ line: 0.5, odds: 2.6 }] },
+    101: { tb: [{ line: 0.5, odds: 1.42 }, { line: 1.5, odds: 2.55 }, { line: 2.5, odds: 5.2 }], itb1: [{ line: 0.5, odds: 1.74 }, { line: 1.5, odds: 4.1 }], itb2: [{ line: 0.5, odds: 3.1 }] },
+    // Кф на 0.5 нижче 1.40 → рекомендації 1.5 і 2.5.
+    102: { tb: [{ line: 0.5, odds: 1.12 }, { line: 1.5, odds: 1.62 }, { line: 2.5, odds: 2.9 }], itb1: [{ line: 0.5, odds: 1.25 }, { line: 1.5, odds: 2.45 }, { line: 2.5, odds: 5.5 }], itb2: [{ line: 0.5, odds: 2.6 }] },
     103: { tb: [{ line: 0.5, odds: 1.55 }], itb1: [{ line: 0.5, odds: 2.2 }], itb2: [{ line: 0.5, odds: 2.4 }] },
     104: { tb: [{ line: 0.5, odds: 1.5 }], cor: [{ line: 10.5, odds: 1.85 }], yc: [{ line: 4.5, odds: 1.9 }] },
   };
@@ -37,11 +38,17 @@
   const bets = {};
   const add = b => { bets[b.id] = b; };
   // Наполі: ТБ та ІТБ1 сервер уже зафіксував на перерві.
-  add(base('101:tb', m[101], { type: 'tb', line: 0.5, odds: 1.44, at: now - 120, h: { xg: [0.94, 0.22], xgSrc: 'fotmob', c: [1, 1], y: [1, 0] } }));
-  add(base('101:itb1', m[101], { type: 'itb', team: 1, line: 0.5, odds: 1.76, at: now - 120, h: { xg: [0.94, 0.22], xgSrc: 'fotmob', c: [1, 1], y: [1, 0] } }));
-  // Арджеш: за оцінкою xG.
-  add(base('102:tb', m[102], { type: 'tb', line: 0.5, odds: 1.48, at: now - 90, h: { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] } }));
-  add(base('102:itb1', m[102], { type: 'itb', team: 1, line: 0.5, odds: 1.92, at: now - 90, h: { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] } }));
+  const hN = { xg: [0.94, 0.22], xgSrc: 'fotmob', c: [1, 1], y: [1, 0] };
+  add(base('101:tb-0.5', m[101], { type: 'tb', line: 0.5, odds: 1.44, at: now - 120, h: hN }));
+  add(base('101:tb-1.5', m[101], { type: 'tb', line: 1.5, odds: 2.6, at: now - 120, h: hN }));
+  add(base('101:itb1-0.5', m[101], { type: 'itb', team: 1, line: 0.5, odds: 1.76, at: now - 120, h: hN }));
+  add(base('101:itb1-1.5', m[101], { type: 'itb', team: 1, line: 1.5, odds: 4.1, at: now - 120, h: hN }));
+  // Арджеш: за оцінкою xG; кф на 0.5 нижче 1.40 → лінії 1.5 і 2.5.
+  const hA = { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] };
+  add(base('102:tb-1.5', m[102], { type: 'tb', line: 1.5, odds: 1.64, at: now - 90, h: hA }));
+  add(base('102:tb-2.5', m[102], { type: 'tb', line: 2.5, odds: 2.9, at: now - 90, h: hA }));
+  add(base('102:itb1-1.5', m[102], { type: 'itb', team: 1, line: 1.5, odds: 2.45, at: now - 90, h: hA }));
+  add(base('102:itb1-2.5', m[102], { type: 'itb', team: 1, line: 2.5, odds: 5.5, at: now - 90, h: hA }));
   // Хетафе: ставки в грі.
   const hG = { xg: [0.83, 0.37], xgSrc: 'fotmob', c: [2, 1], y: [1, 0] };
   add(base('105:tb', m[105], { type: 'tb', line: 0.5, odds: 1.40, at: now - 1500, h: hG }));
@@ -60,7 +67,7 @@
     add({ id, gid: id, type, team: team || null, line, odds, at: now - ago - 3000, settledAt: now - ago, ts: now - ago - 5000, comp, region, home, away, res, how, min, final,
       profit: Math.round((s > 0 ? 50 * s * (odds - 1) : 50 * s) * 100) / 100, h: { xg: [0.9, 0.3], xgSrc: src, c: [1, 2], y: [0, 1] } });
   };
-  done('d1:tb', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'tb', 0.5, 1.38, '1', 'early', 52, 1, 'fotmob', 1800);
+  done('d1:tb', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'tb', 0.5, 1.45, '1', 'early', 52, 1, 'fotmob', 1800);
   done('d1:itb1', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'itb', 0.5, 1.70, '1', 'early', 52, 1, 'fotmob', 1800, 1);
   done('d2:cor', 'Lens', 'Nantes', 'Ligue 1', 'France', 'cor', 9, 1.84, '0', 'fotmob', null, 9, 'fotmob', 4200);
   done('d3:yc', 'Rayo Vallecano', 'Osasuna', 'LaLiga', 'Spain', 'yc', 4.5, 1.92, '-1', 'fotmob', null, 4, 'fotmob', 6000);
@@ -72,7 +79,7 @@
   const teams = [['Torino', 'Lecce'], ['Rennes', 'Brest'], ['Celta', 'Betis'], ['Wolves', 'Everton'], ['Mainz', 'Augsburg'], ['Utrecht', 'Twente'], ['Braga', 'Famalicao'], ['Kasimpasa', 'Rizespor']];
   for (let i = 0; i < 96; i++) {
     const t = types[i % 4], est = (t === 'tb' || t === 'itb') && i % 3 === 0;
-    const odds = +(t === 'tb' ? 1.32 + rnd() * 0.3 : 1.65 + rnd() * 0.5).toFixed(2);
+    const odds = +(t === 'tb' ? 1.4 + rnd() * 0.3 : 1.65 + rnd() * 0.5).toFixed(2);
     const p = t === 'tb' ? (est ? 0.66 : 0.76) : t === 'itb' ? (est ? 0.5 : 0.6) : 0.54;
     const win = rnd() < p, [home, away] = teams[i % teams.length];
     const at = now - 86400 * 24 + i * 21000;
