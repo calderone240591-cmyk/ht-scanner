@@ -35,6 +35,8 @@ if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, 
 J.ht = J.ht || {}; J.games = J.games || {};
 // Записи старої версії сервера без лінії VBET — це не ставки.
 for (const [id, b] of Object.entries(J.bets)) if (b.res === 'none') delete J.bets[id];
+// Ставки з кф нижче MIN_ODDS — з часів до правила «кф від 1.40»: у статистику не йдуть.
+for (const [id, b] of Object.entries(J.bets)) if (b.odds != null && b.odds < CFG.MIN_ODDS) delete J.bets[id];
 
 let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0;
 
@@ -84,10 +86,9 @@ async function pass() {
     try { fmStatus = `ok: ${(await FM.matches()).length} матчів`; } catch (e) { fmStatus = e.message; }
   }
   status.fotmob = fmStatus;
-  // Почався 2-й тайм, а рахунок досі 0:0: VBET на перерві часто закриває ринки кутових і карток і відкриває
-  // їх знову з початком тайму — до LATE_MIN хвилини беремо рекомендації, яким бракувало ринку.
-  const late = (live || []).filter(m => !m.ht && J.ht[m.id] && /set2/i.test(m.state) && (m.minute || 0) <= CFG.LATE_MIN &&
-    m.score && m.score[0] === 0 && m.score[1] === 0);
+  // 2-й тайм: VBET на перерві часто закриває ринки кутових і карток. Рекомендацію на них беремо, щойно ринок
+  // з'явиться, — поки кутових/жовтих не побільшало з перерви (SC.h2Active); ТБ/ІТБ — поки 0:0 до LATE_MIN.
+  const late = (live || []).filter(m => SC.isSecondHalf(m) && J.ht[m.id] && ['tb', 'cor', 'yc'].some(t => SC.h2Active(t, J.ht[m.id], m)));
   status.late = late.length;
   const scan = cands.concat(late);
   let books = new Map();
@@ -109,6 +110,7 @@ async function pass() {
       const b = J.bets[id];
       // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
       if (!b && rec.odds == null) continue;
+      if (!b && !m.ht && !SC.h2Active(rec.type, r, m)) continue;
       // Лінії групи фіксуються один раз: якщо кф згодом зсунеться, нових ліній не додаємо.
       if (!b && Object.values(J.bets).filter(x => x.gid === m.id && SC.grpOf(x) === rec.grp).length >= SC.GRP_MAX(rec.grp)) continue;
       if (!b) {

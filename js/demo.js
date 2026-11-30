@@ -18,7 +18,10 @@
       score: P(0, 0), s1: P(0, 0), c: P(4, 3), y: P(2, 1), r: P(0, 0), sot: P(1, 1), blk: null, da: P(12, 10) },
     // 5. Другий тайм, 0:0: ставки в грі, кутові й жовті взято на 47-й (на перерві ринків не було).
     { id: 105, comp: 'LaLiga', region: 'Spain', home: 'Getafe', away: 'Alaves', ts: now - 4800, state: 'set2', ht: false, minute: 61,
-      score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(2, 1), r: P(0, 0) },
+      score: P(0, 0), s1: P(0, 0), c: P(2, 1), y: P(2, 1), r: P(0, 0) },
+    // 5б. Другий тайм, ставок ще немає: кутових як на перерві (2) — рекомендація чинна, кф поточний.
+    { id: 108, comp: 'Serie A', region: 'Italy', home: 'Bologna', away: 'Udinese', ts: now - 5000, state: 'set2', ht: false, minute: 64,
+      score: P(1, 0), s1: P(0, 0), c: P(1, 1), y: P(1, 1), r: P(0, 0) },
     // 6. Другий тайм, гол на 63-й: ТБ та ІТБ зайшли достроково.
     { id: 106, comp: '2. Bundesliga', region: 'Germany', home: 'Hamburger SV', away: 'Paderborn', ts: now - 5100, state: 'set2', ht: false, minute: 71,
       score: P(1, 0), s1: P(0, 0), c: P(5, 3), y: P(2, 2), r: P(0, 0) },
@@ -32,6 +35,8 @@
     102: { tb: [{ line: 0.5, odds: 1.12 }, { line: 1.5, odds: 1.62 }, { line: 2.5, odds: 2.9 }], itb1: [{ line: 0.5, odds: 1.25 }, { line: 1.5, odds: 2.45 }, { line: 2.5, odds: 5.5 }], itb2: [{ line: 0.5, odds: 2.6 }] },
     103: { tb: [{ line: 0.5, odds: 1.55 }], itb1: [{ line: 0.5, odds: 2.2 }], itb2: [{ line: 0.5, odds: 2.4 }] },
     104: { tb: [{ line: 0.5, odds: 1.5 }], cor: [{ line: 10.5, odds: 1.85 }], yc: [{ line: 4.5, odds: 1.9 }] },
+    105: { cor: [{ line: 5.5, odds: 1.72 }, { line: 6.5, odds: 2.3 }], yc: [{ line: 4.5, odds: 2.1 }] },
+    108: { cor: [{ line: 4.5, odds: 1.55 }, { line: 5.5, odds: 2.05 }], yc: [{ line: 3.5, odds: 1.8 }] },
   };
   const base = (id, m, extra) => ({ gid: m.id, ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, res: null, id, ...extra });
   const m = Object.fromEntries(live.map(x => [x.id, x]));
@@ -94,7 +99,8 @@
       102: { id: 102, fm: null, fmTried: now - 140, seen: now - 150 },
       103: { id: 103, fm: null, fmTried: now - 140, seen: now - 150 },
       104: { id: 104, fm: 2, xg: [0.38, 0.29], seen: now - 150 },
-      105: { id: 105, fm: 3, xg: [0.83, 0.37], seen: now - 2400 },
+      105: { id: 105, fm: 3, xg: [0.83, 0.37], seen: now - 2400, c: [2, 1], y: [1, 0] },
+      108: { id: 108, fm: 4, xg: [0.41, 0.3], seen: now - 2900, c: [1, 1], y: [0, 1] },
       106: { id: 106, fm: null, fmTried: now - 2600, seen: now - 2700 },
     },
     games: {},

@@ -120,6 +120,7 @@ table { border-collapse: collapse; width: 100%; }
 .chip.run { background: rgba(51, 140, 237, .14); color: #7db6f5; }
 .chip.win { background: rgba(83, 197, 86, .14); color: var(--pos); }
 .chip.lose { background: rgba(240, 113, 111, .14); color: var(--neg); }
+.chip.rec { background: rgba(210, 142, 5, .16); color: #f0b43c; }
 .chip.push, .chip.muted { background: var(--panel-2); color: var(--ink-2); }
 
 details.quiet { margin-top: 12px; }

@@ -85,7 +85,8 @@
     liveBusy = true;
     try {
       const live = await SC.swarm.live();
-      const ids = live.filter(SC.isCandidate).map(m => m.id);
+      const htJ = (state.journal && state.journal.ht) || {};
+      const ids = live.filter(m => SC.isCandidate(m) || (SC.isSecondHalf(m) && htJ[m.id])).map(m => m.id);
       state.books = ids.length ? await SC.swarm.books(ids) : new Map();
       state.live = live; state.liveAt = Date.now(); state.liveErr = null;
     } catch (e) { state.liveErr = e.message; SC.swarm.close(); }
@@ -161,22 +162,43 @@
     </article>`;
   }
 
+  // Чинні рекомендації 2-го тайму на кутові/жовті: фільтр перерви пройдено, і кількість відтоді не змінилась.
+  // Лінія й кф — поточні з VBET.
+  function h2Recs(m) {
+    const r = state.journal && state.journal.ht[m.id];
+    if (!r || !SC.isSecondHalf(m)) return [];
+    return SC.recs({ xg: null, c: r.c, y: r.y }, state.books.get(m.id), { c: m.c, y: m.y }).filter(x => SC.h2Active(x.type, r, m));
+  }
+
   function goCard(gid, bets) {
     const m = state.live.find(x => x.id === gid);
     const g = m ? { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y } : (state.journal.games || {})[gid];
-    const b0 = bets[0];
+    const r = state.journal && state.journal.ht[gid];
+    const b0 = bets[0] || { home: m.home, away: m.away, comp: m.comp, region: m.region, h: r ? { xg: r.xg || (r.est && r.est.xg), xgSrc: r.xg ? 'fotmob' : r.est && r.est.src, c: r.c, y: r.y } : null };
     const live = !!m;
     const snap = g || {};
+    const recNow = m ? h2Recs(m) : [];
+    const need = line => (line == null ? '—' : `${Math.floor(line) + 1}+`);
+    const nowNote = grp => {
+      const x = recNow.find(y => y.grp === grp && y.odds);
+      return x ? `<div class="dim small" title="Кількість не змінилась з перерви — рекомендація чинна, лінія й кф поточні VBET">зараз: ${esc(betLabel(x))} · ${fmt(x.odds)}</div>` : '';
+    };
     const rows = bets.map(b => {
       const n = SC.count(b, snap);
       const team = teamOf(b, b0.home, b0.away);
-      const need = b.line == null ? '—' : `${Math.floor(b.line) + 1}+`;
       return `<tr>
-        <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${srcMark(b)}</td>
-        <td class="num">${b.odds ? fmt(b.odds) : '—'}${b.late ? ` <span class="dim small" title="VBET закрив ринок на перерві — кф узято на початку 2-го тайму">${b.late}'</span>` : ''}</td>
-        <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need}</span></td>
+        <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${srcMark(b)}${b.res ? '' : nowNote(SC.grpOf(b))}</td>
+        <td class="num">${b.odds ? fmt(b.odds) : '—'}${b.late ? ` <span class="dim small" title="VBET закрив ринок на перерві — кф узято у 2-му таймі">${b.late}'</span>` : ''}</td>
+        <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need(b.line)}</span></td>
         <td class="num">${resChip(b)}${b.how === 'early' && b.min ? ` <span class="dim">${b.min}'</span>` : ''}</td></tr>`;
-    }).join('');
+    }).concat(recNow.filter(x => !bets.some(b => SC.grpOf(b) === x.grp)).map(x => {
+      const n = SC.count(x, snap);
+      return `<tr>
+        <td><span class="dot" style="background:${COLORS[x.type]}"></span>${esc(betLabel(x))}</td>
+        <td class="num">${x.odds ? fmt(x.odds) : `<span class="dim">немає кф від ${fmt(CFG.MIN_ODDS)}</span>`}</td>
+        <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need(x.line)}</span></td>
+        <td class="num"><span class="chip rec" title="Кількість не змінилась з перерви — рекомендація чинна; сервер зафіксує кф для статистики">рекомендація</span></td></tr>`;
+    })).join('');
     const minute = live ? (m.ht ? 'Перерва' : m.minute ? `${m.minute}'` : esc(m.state)) : 'оновлення…';
     return `<article class="card go">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
@@ -204,6 +226,8 @@
     const htIds = new Set(cands.map(m => m.id));
     const groups = new Map();
     for (const b of open) { if (htIds.has(b.gid)) continue; if (!groups.has(b.gid)) groups.set(b.gid, []); groups.get(b.gid).push(b); }
+    // 2-й тайм без зафіксованих ставок, але з чинною рекомендацією на кутові/жовті, на яку VBET уже дає кф.
+    for (const m of state.live) if (SC.isSecondHalf(m) && !groups.has(m.id) && h2Recs(m).some(x => x.odds)) groups.set(m.id, []);
     const today = jBets().filter(b => b.res && b.settledAt > Date.now() / 1000 - 12 * 3600).sort((a, b) => b.settledAt - a.settledAt);
 
     el.innerHTML = `
@@ -211,7 +235,7 @@
       ${withSignal.length ? `<div class="grid">${withSignal.map(htCard).join('')}</div>`
         : `<div class="empty">${state.liveAt ? 'Зараз немає матчів на перерві при 0:0 з рекомендацією, на яку VBET дає кф.' : 'Підключення до VBET…'}</div>`}
       ${noMarket.length || quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Інші матчі на перерві 0:0: ${noMarket.length} — фільтр пройдено, але VBET не дає ринку · ${quiet.length} — фільтри не пройдено</summary><div class="grid">${noMarket.concat(quiet).map(htCard).join('')}</div></details>` : ''}
-      <div class="sec-h"><h2>Другий тайм — ставки в грі</h2><span class="cnt">${groups.size}</span></div>
+      <div class="sec-h"><h2>Другий тайм — ставки й рекомендації</h2><span class="cnt">${groups.size}</span></div>
       ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Немає ставок у грі.</div>'}
       <div class="sec-h"><h2>Розраховані за 12 годин</h2><span class="cnt">${today.length}</span></div>
       ${today.length ? betTable(today.slice(0, 40), false) : '<div class="empty">Поки нічого.</div>'}`;
@@ -396,7 +420,8 @@
       Тому в статистиці ІТБ і ТБ ставки за справжнім xG і за оцінкою показано окремо.</p>
       <p>Кожен фільтр дає свою рекомендацію: xG — ТБ та ІТБ, кутові — ТБ кутових, жовті — ТБ жовтих. Якщо збіглося кілька фільтрів — рекомендуються всі відповідні ставки одразу.
       Ринки на кутові й жовті VBET теж відкриває переважно в топ-матчах: якщо фільтр пройдено, а ринку немає — матч показано окремо, і в статистику він не йде.</p>
-      <p>На перерві VBET часто тимчасово закриває ринки кутових і карток. Тоді сервер чекає, поки їх відкриють на початку 2-го тайму (до ${CFG.LATE_MIN}-ї хвилини, якщо рахунок досі 0:0): фільтр — за статистикою 1-го тайму, лінія — вище вже набраного. Хвилину, на якій узято кф, показано біля кф.
+      <p><b>Кутові й жовті у 2-му таймі.</b> На перерві VBET часто закриває ці ринки. Рекомендація діє, поки кількість кутових (жовтих) не змінилась з перерви — на будь-якій хвилині: щойно VBET відкриє ринок, вона з'являється, а лінія й кф на сторінці йдуть за VBET. Для статистики сервер фіксує кф першої появи ринку; хвилину показано біля кф. Щойно з'явився новий кутовий (жовта) — рекомендація знімається, зафіксована ставка лишається в грі.
+      ТБ та ІТБ, яких не було на перерві, сервер бере на початку 2-го тайму — до ${CFG.LATE_MIN}-ї хвилини, поки 0:0.
       Кф у рекомендації — лише від ${fmt(CFG.MIN_ODDS)} (для всіх чотирьох видів). ТБ та ІТБ — дві найнижчі лінії x.5 з таким кф; лінії фіксуються один раз на перерві й більше не змінюються.</p>
       <h3>Статистика</h3>
       <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.
