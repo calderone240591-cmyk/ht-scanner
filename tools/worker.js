@@ -31,7 +31,8 @@ const nowS = () => Math.floor(Date.now() / 1000);
 
 let J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
 if (fs.existsSync(FILE)) { try { J = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {} }
-if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
+// Нова версія — статистика з нуля; пари для калібрування оцінки xG зберігаємо.
+if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, ht: {}, games: {}, calib: J.calib || [] };
 J.ht = J.ht || {}; J.games = J.games || {};
 // Записи старої версії сервера без лінії VBET — це не ставки.
 for (const [id, b] of Object.entries(J.bets)) if (b.res === 'none') delete J.bets[id];
