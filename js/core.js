@@ -14,6 +14,7 @@ SC.CFG = {
   YELLOW_MAX: 1,         // жовтих за 1-й тайм: 1 або менше
   GOAL_LINE: 0.5,        // ТБ і ІТБ: лінія 0.5 (при 0:0 — «буде гол»)
   TARGET_ODDS: 1.85,     // кутові й картки: основна лінія — кф, найближчий до цього
+  LATE_MIN: 50,          // VBET на перерві часто закриває ринки кутових/карток — чекаємо їх до цієї хвилини 2-го тайму
   STAKE: 50,
   BANK: 5000,
   JOURNAL: 'https://raw.githubusercontent.com/calderone240591-cmyk/ht-scanner/journal/journal.json',
@@ -54,8 +55,13 @@ SC.book = g => {
   return b;
 };
 
-// Точна лінія (ТБ/ІТБ 0.5).
-const exactLine = (list, line) => { const x = (list || []).find(o => o.line === line); return x ? { line, odds: x.odds } : null; };
+// ТБ/ІТБ: лінія 0.5, а якщо VBET її не дає — найнижча лінія «більше» вище поточної кількості голів.
+const exactLine = (list, line, now = 0) => {
+  const x = (list || []).find(o => o.line === line);
+  if (x) return { line, odds: x.odds };
+  const ok = (list || []).filter(o => o.line > now).sort((a, b) => a.line - b.line || b.odds - a.odds);
+  return ok.length ? { line: ok[0].line, odds: ok[0].odds } : null;
+};
 // Основна лінія «більше» вище поточної кількості: спершу половинні (без повернення), кф найближчий до TARGET_ODDS.
 function mainLine(list, now) {
   const ok = (list || []).filter(o => o.line > now);
@@ -81,20 +87,23 @@ SC.filters = h => ({
 });
 
 // Рекомендації: [{ key, type, team?, line, odds }]. line/odds = null — ринку у VBET поки немає.
-SC.recs = (h, book) => {
+// h — статистика 1-го тайму (фільтри); cur — поточні кутові/жовті { c, y } (лінія має бути вище за них),
+// за замовчуванням = 1-й тайм.
+SC.recs = (h, book, cur) => {
   const f = SC.filters(h), out = [], L = SC.CFG.GOAL_LINE;
   book = book || {};
+  const nowC = cur && cur.c ? sum(cur.c) : sum(h.c), nowY = cur && cur.y ? sum(cur.y) : sum(h.y);
   if (f.xg) {
     const t = exactLine(book.tb, L);
-    out.push({ key: 'tb', type: 'tb', line: L, odds: t ? t.odds : null });
+    out.push({ key: 'tb', type: 'tb', line: t ? t.line : L, odds: t ? t.odds : null });
     h.xg.forEach((v, i) => {
       if (!(v > SC.CFG.XG_MIN)) return;
       const x = exactLine(book[`itb${i + 1}`], L);
-      out.push({ key: `itb${i + 1}`, type: 'itb', team: i + 1, line: L, odds: x ? x.odds : null });
+      out.push({ key: `itb${i + 1}`, type: 'itb', team: i + 1, line: x ? x.line : L, odds: x ? x.odds : null });
     });
   }
-  if (f.cor) { const x = lineFor(book, 'cor', sum(h.c)); out.push({ key: 'cor', type: 'cor', line: x ? x.line : null, odds: x ? x.odds : null }); }
-  if (f.yc) { const x = lineFor(book, 'yc', sum(h.y)); out.push({ key: 'yc', type: 'yc', line: x ? x.line : null, odds: x ? x.odds : null }); }
+  if (f.cor) { const x = lineFor(book, 'cor', nowC); out.push({ key: 'cor', type: 'cor', line: x ? x.line : null, odds: x ? x.odds : null }); }
+  if (f.yc) { const x = lineFor(book, 'yc', nowY); out.push({ key: 'yc', type: 'yc', line: x ? x.line : null, odds: x ? x.odds : null }); }
   return out;
 };
 

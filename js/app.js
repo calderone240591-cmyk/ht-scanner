@@ -162,7 +162,7 @@
       const need = b.line == null ? '—' : `${Math.floor(b.line) + 1}+`;
       return `<tr>
         <td><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim">${esc(team)}</span>` : ''}${srcMark(b)}</td>
-        <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
+        <td class="num">${b.odds ? fmt(b.odds) : '—'}${b.late ? ` <span class="dim small" title="VBET закрив ринок на перерві — кф узято на початку 2-го тайму">${b.late}'</span>` : ''}</td>
         <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need}</span></td>
         <td class="num">${resChip(b)}${b.how === 'early' && b.min ? ` <span class="dim">${b.min}'</span>` : ''}</td></tr>`;
     }).join('');
@@ -219,7 +219,7 @@
           <td class="nowrap">${dt(b.at)}</td>
           <td><div class="m">${esc(b.home)} — ${esc(b.away)}</div>${full ? `<div class="dim small">${esc(b.region ? `${b.region} · ` : '')}${esc(b.comp)}</div>` : ''}</td>
           <td class="nowrap"><span class="dot" style="background:${COLORS[b.type]}"></span>${esc(betLabel(b))}${team ? ` <span class="dim small">${esc(team)}</span>` : ''}${srcMark(b)}</td>
-          <td class="num">${b.odds ? fmt(b.odds) : '—'}</td>
+          <td class="num">${b.odds ? fmt(b.odds) : '—'}${b.late ? ` <span class="dim small" title="VBET закрив ринок на перерві — кф узято на початку 2-го тайму">${b.late}'</span>` : ''}</td>
           <td class="num">${b.final ?? '—'}</td>
           <td>${resChip(b)}${how ? ` <span class="dim small">${how}</span>` : ''}</td>
           <td class="num ${b.profit > 0 ? 'pos' : b.profit < 0 ? 'neg' : ''}">${b.res && b.odds ? money(b.profit) : '—'}</td></tr>`;
@@ -385,6 +385,8 @@
       Тому в статистиці ІТБ і ТБ ставки за справжнім xG і за оцінкою показано окремо.</p>
       <p>Кожен фільтр дає свою рекомендацію: xG — ТБ та ІТБ, кутові — ТБ кутових, жовті — ТБ жовтих. Якщо збіглося кілька фільтрів — рекомендуються всі відповідні ставки одразу.
       Ринки на кутові й жовті VBET теж відкриває переважно в топ-матчах: якщо фільтр пройдено, а ринку немає — матч показано окремо, і в статистику він не йде.</p>
+      <p>На перерві VBET часто тимчасово закриває ринки кутових і карток. Тоді сервер чекає, поки їх відкриють на початку 2-го тайму (до ${CFG.LATE_MIN}-ї хвилини, якщо рахунок досі 0:0): фільтр — за статистикою 1-го тайму, лінія — вище вже набраного. Хвилину, на якій узято кф, показано біля кф.
+      Якщо лінії ТБ/ІТБ 0.5 немає, береться найнижча доступна лінія «більше».</p>
       <h3>Статистика</h3>
       <p>Сервер працює цілодобово, навіть коли сторінка закрита: фіксує рекомендацію з кф VBET ще на перерві й розраховує її. Ставка, що вже зайшла в лайві, розраховується достроково; інша — після матчу за підсумком FotMob (або останнім станом VBET). Лінії з чвертю (8.25, 8.75) і цілі (9) — за азійськими правилами: половина виграшу/програшу, повернення.
       Депозит ${CFG.BANK.toLocaleString('uk-UA')} грн окремо на кожну з чотирьох рекомендацій, ставка ${CFG.STAKE} грн. Рекомендації без лінії у VBET у статистику не входять.</p>

@@ -84,21 +84,27 @@ async function pass() {
     try { fmStatus = `ok: ${(await FM.matches()).length} матчів`; } catch (e) { fmStatus = e.message; }
   }
   status.fotmob = fmStatus;
+  // Почався 2-й тайм, а рахунок досі 0:0: VBET на перерві часто закриває ринки кутових і карток і відкриває
+  // їх знову з початком тайму — до LATE_MIN хвилини беремо рекомендації, яким бракувало ринку.
+  const late = (live || []).filter(m => !m.ht && J.ht[m.id] && /set2/i.test(m.state) && (m.minute || 0) <= CFG.LATE_MIN &&
+    m.score && m.score[0] === 0 && m.score[1] === 0);
+  status.late = late.length;
+  const scan = cands.concat(late);
   let books = new Map();
-  if (cands.length) {
-    try { books = await SC.swarm.books(cands.map(m => m.id)); }
+  if (scan.length) {
+    try { books = await SC.swarm.books(scan.map(m => m.id)); }
     catch (e) { status.vbet = `ринки: ${e.message}`; }
   }
-  for (const m of cands) {
+  for (const m of scan) {
     const r = J.ht[m.id];
     // Пари «статистика VBET на перерві ↔ справжній xG FotMob» — для уточнення коефіцієнтів оцінки.
-    if (r.xg && !r.calib && (m.sot || m.da)) {
+    if (m.ht && r.xg && !r.calib && (m.sot || m.da)) {
       (J.calib = J.calib || []).push({ id: m.id, comp: m.comp, xg: r.xg, sot: m.sot, blk: m.blk, da: m.da, c: m.c });
       if (J.calib.length > 3000) J.calib.splice(0, J.calib.length - 3000);
       r.calib = true; dirty = true;
     }
     const ex = SC.effXg(r, r.est, now);
-    for (const rec of SC.recs({ xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id))) {
+    for (const rec of SC.recs({ xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];
       // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
@@ -106,6 +112,7 @@ async function pass() {
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
           ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, c: r.c, y: r.y }, res: null };
+        if (!m.ht) J.bets[id].late = m.minute || 46;   // кф узято на початку 2-го тайму
         dirty = true;
       } else if (!b.res && b.odds == null && rec.odds != null) {
         Object.assign(b, { line: rec.line, odds: rec.odds, oddsAt: now });
