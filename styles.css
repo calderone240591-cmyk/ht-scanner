@@ -140,6 +140,10 @@ main { padding: 8px 24px 48px; max-width: 1400px; margin: 0 auto; }
 }
 .card.ht { border-top: 2px solid var(--warn); }
 .card.go { border-top: 2px solid var(--live); }
+.card.go.active {
+  border: 1px solid rgba(83, 197, 86, .55); border-top: 2px solid var(--pos);
+  box-shadow: 0 0 0 1px rgba(83, 197, 86, .12), 0 0 26px rgba(83, 197, 86, .16), 0 6px 18px rgba(0, 0, 0, .3);
+}
 .card-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .lg { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge {

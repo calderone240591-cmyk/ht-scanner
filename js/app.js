@@ -177,6 +177,19 @@
     return SC.recs({ xg: null, c: r.c, y: r.y }, state.books.get(m.id), { c: m.c, y: m.y }).filter(x => SC.h2Active(x.type, r, m));
   }
 
+  // Які види рекомендацій ще діють у 2-му таймі.
+  function h2Types(m) {
+    const out = new Set();
+    const r = state.journal && state.journal.ht[m.id];
+    if (!r) return out;
+    const f = SC.filters({ xg: (SC.effXg(r, r.est, Date.now() / 1000) || {}).xg || null, c: r.c, y: r.y });
+    const goalBets = jBets().some(b => b.gid === m.id && (b.type === 'tb' || b.type === 'itb'));
+    if ((f.xg || goalBets) && m.score && m.score[0] === 0 && m.score[1] === 0) { out.add('tb'); out.add('itb'); }
+    if (f.cor && SC.h2Active('cor', r, m)) out.add('cor');
+    if (f.yc && SC.h2Active('yc', r, m)) out.add('yc');
+    return out;
+  }
+
   function goCard(gid, bets) {
     const m = state.live.find(x => x.id === gid);
     const g = m ? { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y } : (state.journal.games || {})[gid];
@@ -220,7 +233,7 @@
         <td class="num"><span class="chip rec" title="Кількість не змінилась з перерви — рекомендація чинна; сервер зафіксує кф для статистики">рекомендація</span></td></tr>`;
     })).join('');
     const minute = live ? (m.ht ? 'Перерва' : m.minute ? `${m.minute}'` : esc(m.state)) : 'оновлення…';
-    return `<article class="card go">
+    return `<article class="card go active">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
       <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG${b0.h.xgSrc && b0.h.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
@@ -242,12 +255,17 @@
       else if (recs.length) noMarket.push(m);
       else quiet.push(m);
     }
+    // 2-й тайм: картка висить, поки діє хоча б один параметр (ТБ/ІТБ — 0:0; кутові/жовті — без змін з перерви).
+    // Ставки, що вже втратили сенс, тут не показуємо — сервер усе одно доводить їх до результату в статистиці.
     const open = jBets().filter(b => !b.res);
-    const htIds = new Set(cands.map(m => m.id));
     const groups = new Map();
-    for (const b of open) { if (htIds.has(b.gid)) continue; if (!groups.has(b.gid)) groups.set(b.gid, []); groups.get(b.gid).push(b); }
-    // 2-й тайм без зафіксованих ставок, але з чинною рекомендацією на кутові/жовті, на яку VBET уже дає кф.
-    for (const m of state.live) if (SC.isSecondHalf(m) && !groups.has(m.id) && h2Recs(m).some(x => x.odds)) groups.set(m.id, []);
+    for (const m of state.live) {
+      if (!SC.isSecondHalf(m)) continue;
+      const act = h2Types(m);
+      if (!act.size) continue;
+      const bets = open.filter(b => b.gid === m.id && act.has(b.type));
+      if (bets.length || h2Recs(m).some(x => x.odds)) groups.set(m.id, bets);
+    }
     const today = jBets().filter(b => b.res && b.settledAt > Date.now() / 1000 - 12 * 3600).sort((a, b) => b.settledAt - a.settledAt);
 
     el.innerHTML = `
@@ -255,8 +273,8 @@
       ${withSignal.length ? `<div class="grid">${withSignal.map(htCard).join('')}</div>`
         : `<div class="empty">${state.liveAt ? 'Зараз немає матчів на перерві при 0:0 з рекомендацією, на яку VBET дає кф.' : 'Підключення до VBET…'}</div>`}
       ${noMarket.length || quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Інші матчі на перерві 0:0: ${noMarket.length} — фільтр пройдено, але VBET не дає ринку · ${quiet.length} — фільтри не пройдено</summary><div class="grid">${noMarket.concat(quiet).map(htCard).join('')}</div></details>` : ''}
-      <div class="sec-h"><h2>Другий тайм — ставки й рекомендації</h2><span class="cnt">${groups.size}</span></div>
-      ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Немає ставок у грі.</div>'}
+      <div class="sec-h"><h2>Другий тайм — рекомендації діють</h2><span class="cnt">${groups.size}</span><span class="hint">картка зникає, щойно гол, новий кутовий чи жовта ламають усі умови</span></div>
+      ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Зараз немає матчів 2-го тайму, де рекомендація ще діє.</div>'}
       <div class="sec-h"><h2>Розраховані за 12 годин</h2><span class="cnt">${today.length}</span></div>
       ${today.length ? betTable(today.slice(0, 40), false) : '<div class="empty">Поки нічого.</div>'}`;
     const d = el.querySelector('details.quiet');
