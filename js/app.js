@@ -67,8 +67,15 @@
     if (!force && Date.now() - lastJournalFetch < gap - 500) return;
     lastJournalFetch = Date.now();
     try {
-      const j = await fetchJournal();
-      if (j.version !== CFG.VERSION) throw new Error('журнал ще не створено');
+      let j = await fetchJournal();
+      // Кеш raw міг віддати журнал старої версії — питаємо свіжий через API.
+      if (j.version !== CFG.VERSION && !SC.demo && Date.now() > apiBlockedUntil) {
+        try { const r = await fetch(API, { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' }); if (r.ok) j = await r.json(); } catch {}
+      }
+      if (j.version !== CFG.VERSION) {
+        if (state.journal && state.journal.version !== CFG.VERSION) state.journal = null;
+        throw new Error('журнал оновлюється');
+      }
       // raw може бути старішим за вже отриманий з API — не відкочуємось.
       if (state.journal && state.journal.updatedAt > j.updatedAt) return;
       const changed = !state.journal || state.journal.updatedAt !== j.updatedAt;
@@ -416,7 +423,11 @@
   function renderRules() {
     $('#tab-rules').innerHTML = `<div class="panel rules">
       <h3>Які матчі потрапляють у сканер</h3>
-      <p>Футбольні матчі лайву VBET усіх чемпіонатів, які пішли на перерву з рахунком <b>0:0</b>. Жіночі матчі, кіберфутбол і симуляції відкидаються.</p>
+      <p>Матчі лайву VBET, які пішли на перерву з рахунком <b>0:0</b>, лише в таких турнірах:</p>
+      <p><b>30 топ-чемпіонатів:</b> ${SC.TOP_LEAGUES.map(s => esc(s.replace('|', ' · '))).join(', ')}.<br>
+      <b>Єврокубки:</b> Ліга чемпіонів, Ліга Європи, Ліга конференцій (з кваліфікацією), Суперкубок УЄФА, клубні турніри ФІФА.<br>
+      <b>Збірні й товариські:</b> чемпіонат світу й відбір, Ліга націй, Євро, Копа Америка, Кубок Африки, Кубок Азії, Золотий кубок, товариські матчі збірних і клубів.</p>
+      <p>Відкидаються: жіночі матчі, молодіжні та юнацькі (U17–U23), дублі й резерв (II, B, U21-ліги), кіберфутбол і симуляції.</p>
       <h3>Фільтри (кожен окремий — вистачає одного)</h3>
       <table class="recs"><thead><tr><th>Фільтр за 1-й тайм</th><th>Рекомендація</th><th>Лінія</th></tr></thead><tbody>
         <tr><td>xG &gt; ${CFG.XG_MIN} хоча б в однієї команди</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ і <span class="dot" style="background:${COLORS.itb}"></span>ІТБ команди з таким xG</td><td>дві лінії з кф від ${fmt(CFG.MIN_ODDS)}: 0.5 і 1.5; якщо кф на 0.5 нижче ${fmt(CFG.MIN_ODDS)} — 1.5 і 2.5</td></tr>

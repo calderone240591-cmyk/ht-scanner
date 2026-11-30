@@ -8,17 +8,17 @@
     { id: 101, comp: 'Serie A', region: 'Italy', home: 'Napoli', away: 'Torino', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
       score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(1, 0), r: P(0, 0), sot: P(4, 1), blk: P(2, 0), da: P(24, 9) },
     // 2. Нижча ліга без xG у FotMob: оцінка за ударами в площину.
-    { id: 102, comp: 'Liga 2', region: 'Romania', home: 'FC Arges', away: 'Chindia Targoviste', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+    { id: 102, comp: 'Premier League', region: 'Ukraine', home: 'Kryvbas', away: 'Rukh Lviv', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
       score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(1, 1), r: P(0, 0), sot: P(4, 1), blk: null, da: P(21, 12) },
     // 3. Лише небезпечні атаки; кутових і жовтих мало, але VBET не дає ринків.
-    { id: 103, comp: 'Premier League', region: 'Kenya', home: 'Gor Mahia', away: 'Tusker FC', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
+    { id: 103, comp: 'International Friendlies', region: 'World', home: 'Georgia', away: 'Armenia', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
       score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(0, 0), r: P(0, 0), sot: null, blk: null, da: P(14, 11) },
     // 4. Без сигналу: xG малий, кутових і жовтих багато.
     { id: 104, comp: 'Eredivisie', region: 'Netherlands', home: 'Heerenveen', away: 'Sparta Rotterdam', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
       score: P(0, 0), s1: P(0, 0), c: P(4, 3), y: P(2, 1), r: P(0, 0), sot: P(1, 1), blk: null, da: P(12, 10) },
     // 5. 61', на перерві кутових 3 і жовта 1 — до 61' змін немає: обидві рекомендації діють, лінія й кф ідуть за VBET.
     //    Кф для статистики сервер зафіксував на 47' (на перерві ринків не було).
-    { id: 105, comp: 'LaLiga', region: 'Spain', home: 'Getafe', away: 'Alaves', ts: now - 4800, state: 'set2', ht: false, minute: 61,
+    { id: 105, comp: 'La Liga', region: 'Spain', home: 'Getafe', away: 'Alaves', ts: now - 4800, state: 'set2', ht: false, minute: 61,
       score: P(0, 0), s1: P(0, 0), c: P(2, 1), y: P(1, 0), r: P(0, 0) },
     // 5б. 64', ринки VBET відкрив лише зараз: кутових 2 і жовта 1 — як на перерві, рекомендації є, ставки ще не зафіксовано.
     { id: 108, comp: 'Serie A', region: 'Italy', home: 'Bologna', away: 'Udinese', ts: now - 5000, state: 'set2', ht: false, minute: 64,
@@ -50,7 +50,7 @@
   add(base('101:tb-1.5', m[101], { type: 'tb', line: 1.5, odds: 2.6, at: now - 120, h: hN }));
   add(base('101:itb1-0.5', m[101], { type: 'itb', team: 1, line: 0.5, odds: 1.76, at: now - 120, h: hN }));
   add(base('101:itb1-1.5', m[101], { type: 'itb', team: 1, line: 1.5, odds: 4.1, at: now - 120, h: hN }));
-  // Арджеш: за оцінкою xG; кф на 0.5 нижче 1.40 → лінії 1.5 і 2.5.
+  // Кривбас: за оцінкою xG; кф на 0.5 нижче 1.40 → лінії 1.5 і 2.5.
   const hA = { xg: [1.14, 0.35], xgSrc: 'shots', c: [4, 2], y: [1, 1] };
   add(base('102:tb-1.5', m[102], { type: 'tb', line: 1.5, odds: 1.64, at: now - 90, h: hA }));
   add(base('102:tb-2.5', m[102], { type: 'tb', line: 2.5, odds: 2.9, at: now - 90, h: hA }));
@@ -80,7 +80,7 @@
   done('d1:itb1', 'Lazio', 'Genoa', 'Serie A', 'Italy', 'itb', 0.5, 1.70, '1', 'early', 52, 1, 'fotmob', 1800, 1);
   done('d2:cor', 'Lens', 'Nantes', 'Ligue 1', 'France', 'cor', 9, 1.84, '0', 'fotmob', null, 9, 'fotmob', 4200);
   done('d3:yc', 'Rayo Vallecano', 'Osasuna', 'LaLiga', 'Spain', 'yc', 4.5, 1.92, '-1', 'fotmob', null, 4, 'fotmob', 6000);
-  done('d4:tb', 'Dinamo Batumi', 'Torpedo Kutaisi', 'Erovnuli Liga', 'Georgia', 'tb', 0.5, 1.52, '-1', 'vbet', null, 0, 'attacks', 7400);
+  done('d4:tb', 'Zorya', 'Obolon', 'Premier League', 'Ukraine', 'tb', 0.5, 1.52, '-1', 'vbet', null, 0, 'attacks', 7400);
   done('d5:cor', 'Fulham', 'Brentford', 'Premier League', 'England', 'cor', 8.75, 1.88, '0.5', 'fotmob', null, 9, 'fotmob', 9000);
   // Історія для графіка й плиток статистики.
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

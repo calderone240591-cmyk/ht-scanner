@@ -8,7 +8,7 @@ var SC = (typeof SC !== 'undefined' && SC) || {};
 
 SC.CFG = {
   // Зміна VERSION обнуляє серверний журнал (статистику).
-  VERSION: '2026-11-30b',
+  VERSION: '2026-11-30c',
   XG_MIN: 0.79,          // xG має ПЕРЕВИЩУВАТИ це значення
   CORNERS_MAX: 3,        // кутових за 1-й тайм: 3 або менше
   YELLOW_MAX: 1,         // жовтих за 1-й тайм: 1 або менше
@@ -190,6 +190,31 @@ const SKIP_COMP = /e-?football|e-?soccer|cyber|fantasy|simulat|\bsrl\b|statistic
 SC.isWomen = (comp, home, away) => WOMEN_COMP.test(comp || '') || WOMEN_TEAM.test(home || '') || WOMEN_TEAM.test(away || '');
 SC.skip = comp => SKIP_COMP.test(comp || '');
 
+// ---------- які турніри скануємо ----------
+// 30 топ-чемпіонатів (регіон | турнір — як у VBET), єврокубки, товариські, усі турніри збірних.
+SC.TOP_LEAGUES = [
+  'England|Premier League', 'Spain|La Liga', 'Italy|Serie A', 'Germany|Bundesliga', 'France|Ligue 1',
+  'Netherlands|Eredivisie', 'Portugal|Liga Portugal', 'Belgium|Pro League', 'Turkiye|Super Lig', 'England|Championship',
+  'Germany|2. Bundesliga', 'Italy|Serie B', 'Spain|Segunda Division', 'France|Ligue 2', 'Scotland|Scottish Premiership',
+  'Greece|Super League 1', 'Czechia|First League', 'Austria|Bundesliga', 'Switzerland|Super League', 'Denmark|Superliga',
+  'Norway|Eliteserien', 'Poland|Ekstraklasa', 'Ukraine|Premier League', 'Sweden|Allsvenskan', 'Brazil|Serie A',
+  'Argentina|Liga Profesional', 'USA|MLS', 'Mexico|Liga MX', 'Saudi Arabia|Saudi Professional League', 'Japan|J1 League',
+];
+const TOP_SET = new Set(SC.TOP_LEAGUES.map(s => s.toLowerCase()));
+// Єврокубки (з кваліфікацією) і клубні турніри ФІФА.
+const CUPS = /^UEFA (Champions League|Europa League|Conference League|Super Cup)\b|Club World Cup|Intercontinental/i;
+// Збірні й товариські.
+const NATIONAL = /World Cup|Nations League|UEFA Euro\b|European Championship|Copa America|Africa(n)? Cup of Nations|\bAFCON\b|Asian Cup|Gold Cup|Finalissima|Arab Cup|Friendl/i;
+// Не основний склад або не матч: молодь, дублі, резерв, ставки на турнір, статистика.
+const NOT_MAIN = /\bU-?\d{2}\b|youth|junior|juvenil|reserve|development|beloften|next gen|premier league 2|premier league cup|\bII\b|outright|statistic|olympic/i;
+const NOT_MAIN_TEAM = /\bU-?\d{2}\b|\bII\b|\sB$|\(R\)|reserves?\b|youth|\bjong\b|castilla|academy/i;
+SC.allowed = (comp, region, home, away) => {
+  comp = comp || ''; region = region || '';
+  if (SC.isWomen(comp, home, away) || SC.skip(comp) || NOT_MAIN.test(comp)) return false;
+  if (NOT_MAIN_TEAM.test(home || '') || NOT_MAIN_TEAM.test(away || '')) return false;
+  return TOP_SET.has(`${region}|${comp}`.toLowerCase()) || CUPS.test(comp) || NATIONAL.test(comp);
+};
+
 // Стан матчу VBET → компактний вигляд.
 SC.slimLive = (g, comp, region) => {
   if (!g) return null;
@@ -211,7 +236,7 @@ SC.slimLive = (g, comp, region) => {
 };
 // Перерва при 0:0 (і за табло, і за рахунком 1-го тайму), без жіночих і кібер-матчів.
 SC.isCandidate = m => !!(m && m.ht && m.score && m.score[0] === 0 && m.score[1] === 0 &&
-  (!m.s1 || (m.s1[0] === 0 && m.s1[1] === 0)) && !SC.isWomen(m.comp, m.home, m.away) && !SC.skip(m.comp));
+  (!m.s1 || (m.s1[0] === 0 && m.s1[1] === 0)) && SC.allowed(m.comp, m.region, m.home, m.away));
 
 // ---------- назви команд (зіставлення VBET ↔ FotMob) ----------
 const STOP = new Set(['fc', 'cf', 'afc', 'sc', 'ac', 'as', 'ssc', 'cd', 'ud', 'sd', 'rc', 'us', 'fk', 'sk', 'if', 'bk', 'club', 'de', 'the', 'and', 'calcio', 'sv', 'vfl', 'vfb', 'tsg', 'ca', 'cs', 'se', 'rcd', 'ogc', 'losc', 'stade', 'nk', 'hnk', 'gnk', 'fsv', 'kv', 'krc', 'ks', 'cfr', 'csd', 'futbol', 'football', 'soccer']);
