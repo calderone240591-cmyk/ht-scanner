@@ -179,9 +179,22 @@
     const snap = g || {};
     const recNow = m ? h2Recs(m) : [];
     const need = line => (line == null ? '—' : `${Math.floor(line) + 1}+`);
+    const K = { cor: 'c', yc: 'y' }, WORD = { cor: 'кутових', yc: 'жовтих' };
+    const htPass = grp => !!(r && K[grp] && SC.filters({ c: r.c, y: r.y })[grp]);
+    // Під зафіксованою ставкою на кутові/жовті: чи діє рекомендація зараз (і з якою лінією та кф), чи вже знята.
     const nowNote = grp => {
-      const x = recNow.find(y => y.grp === grp && y.odds);
-      return x ? `<div class="dim small" title="Кількість не змінилась з перерви — рекомендація чинна, лінія й кф поточні VBET">зараз: ${esc(betLabel(x))} · ${fmt(x.odds)}</div>` : '';
+      if (!m || !K[grp] || !htPass(grp)) return '';
+      const x = recNow.find(y => y.grp === grp);
+      if (x) return `<div class="now on" title="Кількість не змінилась з перерви — рекомендація діє; лінія й кф ідуть за VBET">діє · зараз ${x.odds ? `<b>${esc(betLabel(x))}</b> · <b>${fmt(x.odds)}</b>` : `немає кф від ${fmt(CFG.MIN_ODDS)}`}</div>`;
+      const now = sum(m[K[grp]]);
+      return now == null ? '' : `<div class="now off">знято · ${WORD[grp]} ${now} (на перерві ${sum(r[K[grp]])})</div>`;
+    };
+    // Плитки кутових/жовтих: скільки з перерви й чи були зміни.
+    const h2Stat = (label, grp) => {
+      const pair = snap[K[grp]];
+      if (!htPass(grp) || !pair) return statLine(label, pair, null);
+      const d = sum(pair) - sum(r[K[grp]]);
+      return statLine(label, pair, d === 0, `<span class="d">${d === 0 ? 'без змін з перерви' : `з перерви +${d}`}</span>`);
     };
     const rows = bets.map(b => {
       const n = SC.count(b, snap);
@@ -194,7 +207,7 @@
     }).concat(recNow.filter(x => !bets.some(b => SC.grpOf(b) === x.grp)).map(x => {
       const n = SC.count(x, snap);
       return `<tr>
-        <td><span class="dot" style="background:${COLORS[x.type]}"></span>${esc(betLabel(x))}</td>
+        <td><span class="dot" style="background:${COLORS[x.type]}"></span>${esc(betLabel(x))}<div class="now on">діє · без змін з перерви</div></td>
         <td class="num">${x.odds ? fmt(x.odds) : `<span class="dim">немає кф від ${fmt(CFG.MIN_ODDS)}</span>`}</td>
         <td class="num">${n == null ? '—' : `<b>${n}</b>`} <span class="dim">/ ${need(x.line)}</span></td>
         <td class="num"><span class="chip rec" title="Кількість не змінилась з перерви — рекомендація чинна; сервер зафіксує кф для статистики">рекомендація</span></td></tr>`;
@@ -203,7 +216,7 @@
     return `<article class="card go">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
-      <div class="stats">${statLine('Кутові', snap.c, null)}${statLine('Жовті', snap.y, null)}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG${b0.h.xgSrc && b0.h.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
+      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG${b0.h.xgSrc && b0.h.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
     </article>`;
   }
