@@ -37,13 +37,39 @@
   };
 
   // ---------- журнал ----------
-  async function loadJournal() {
+  // Звичайно — raw.githubusercontent (кеш CDN до 5 хв). Поки на перерві є матч, що чекає xG, — GitHub API:
+  // він віддає свіжу версію, а повторні запити браузер робить з ETag (відповідь 304 не витрачає ліміт 60/год).
+  // Ліміт вичерпано — до кінця години знову raw.
+  const API = 'https://api.github.com/repos/calderone240591-cmyk/ht-scanner/contents/journal.json?ref=journal';
+  let apiBlockedUntil = 0, lastJournalFetch = 0;
+  const needFresh = () => {
+    const ht = (state.journal && state.journal.ht) || {};
+    return state.live.filter(SC.isCandidate).some(m => !ht[m.id] || (ht[m.id].fm && !ht[m.id].xg));
+  };
+  async function fetchJournal() {
+    const custom = new URLSearchParams(location.search).get('journal');
+    if (!custom && needFresh() && Date.now() > apiBlockedUntil) {
+      try {
+        const r = await fetch(API, { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' });
+        if (r.ok) return r.json();
+        const reset = Number(r.headers.get('X-RateLimit-Reset'));
+        apiBlockedUntil = reset ? reset * 1000 : Date.now() + 15 * 60000;
+      } catch {}
+    }
+    const src = custom || CFG.JOURNAL;
+    const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`журнал: ${r.status}`);
+    return r.json();
+  }
+  async function loadJournal(force) {
+    const gap = needFresh() ? 15000 : JOURNAL_MS;
+    if (!force && Date.now() - lastJournalFetch < gap - 500) return;
+    lastJournalFetch = Date.now();
     try {
-      const src = new URLSearchParams(location.search).get('journal') || CFG.JOURNAL;
-      const r = await fetch(`${src}${src.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error(`журнал: ${r.status}`);
-      const j = await r.json();
+      const j = await fetchJournal();
       if (j.version !== CFG.VERSION) throw new Error('журнал ще не створено');
+      // raw може бути старішим за вже отриманий з API — не відкочуємось.
+      if (state.journal && state.journal.updatedAt > j.updatedAt) return;
       const changed = !state.journal || state.journal.updatedAt !== j.updatedAt;
       state.journal = j; state.journalAt = Date.now(); state.journalErr = null;
       if (changed) { renderLive(); if (state.tab === 'stats') renderStats(); }
@@ -351,9 +377,9 @@
 
   renderFeeds();
   showTab(['stats', 'rules'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live');
-  loadLive(); loadJournal();
+  loadLive(); loadJournal(true);
   setInterval(loadLive, LIVE_MS);
-  setInterval(loadJournal, JOURNAL_MS);
+  setInterval(() => loadJournal(false), 5000);
   setInterval(renderFeeds, 5000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadLive(); loadJournal(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadLive(); loadJournal(true); } });
 })();
