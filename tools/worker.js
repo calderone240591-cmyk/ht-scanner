@@ -34,7 +34,7 @@ if (fs.existsSync(FILE)) { try { J = JSON.parse(fs.readFileSync(FILE, 'utf8')); 
 if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, ht: {}, games: {} };
 J.ht = J.ht || {}; J.games = J.games || {};
 
-let lastPush = 0, dirty = false;
+let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0;
 
 function settleBet(b, n, how, min) {
   const s = SC.settle(n, b.line);
@@ -73,6 +73,13 @@ async function pass() {
       status.fotmob = 'ok';
     } catch (e) { status.fotmob = e.message; }
   }
+  // Перевірка FotMob раз на 10 хв, щоб стан було видно й без перерв.
+  if (status.fotmob) fmStatus = status.fotmob;
+  else if (now - fmCheckedAt >= 600) {
+    fmCheckedAt = now;
+    try { fmStatus = `ok: ${(await FM.matches()).length} матчів`; } catch (e) { fmStatus = e.message; }
+  }
+  status.fotmob = fmStatus;
   let books = new Map();
   if (cands.length) {
     try { books = await SC.swarm.books(cands.map(m => m.id)); }
