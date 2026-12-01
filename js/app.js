@@ -108,7 +108,7 @@
     const srvAt = j && j.updatedAt ? Date.parse(j.updatedAt) / 1000 : 0;
     const srvOk = srvAt && Date.now() / 1000 - srvAt < 300;
     $('#feeds').innerHTML = `
-      <span class="feed ${vbOk ? 'ok' : 'bad'}" title="${esc(state.liveErr || '')}"><i></i>VBET лайв · ${vbOk ? `${state.live.length} матчів` : esc(state.liveErr || 'зʼєднання…')}</span>
+      <button type="button" class="feed live-btn ${vbOk ? 'ok' : 'bad'}" data-guide aria-haspopup="dialog" aria-expanded="${guideOpen}" title="${esc(state.liveErr || 'Усі матчі лайву з рахунком')}"><i></i>VBET лайв · ${vbOk ? `${state.live.length} матчів` : esc(state.liveErr || 'зʼєднання…')}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
       <span class="feed ${srvOk ? 'ok' : srvAt ? 'warn' : 'bad'}" title="${esc(state.journalErr || '')}"><i></i>Сервер xG · ${srvAt ? ago(srvAt) : esc(state.journalErr || 'завантаження…')}</span>`;
   }
 
@@ -478,6 +478,50 @@
     document.querySelectorAll('.tab').forEach(s => { s.hidden = s.id !== `tab-${tab}`; });
     if (tab === 'live') renderLive(); else if (tab === 'stats') renderStats(); else renderRules();
   }
+  // ---------- «телепрограма»: усі матчі лайву з рахунком на момент натискання ----------
+  let guideOpen = false;
+  const guideEl = $('#guide');
+  function renderGuide() {
+    const now = new Date();
+    const scanned = [], other = [];
+    for (const m of state.live) (SC.allowed(m.comp, m.region, m.home, m.away) ? scanned : other).push(m);
+    const byComp = list => {
+      const g = new Map();
+      for (const m of list) { const k = `${m.region ? `${m.region} · ` : ''}${m.comp}`; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
+      return [...g].sort((a, b) => a[0].localeCompare(b[0]));
+    };
+    const minute = m => (m.ht ? '<span class="g-ht">Перерва</span>' : SC.isSecondHalf(m) || m.minute ? `<span class="g-min">${m.minute ? `${m.minute}'` : esc(m.state)}</span>` : `<span class="g-min dim">${esc(m.state === 'notstarted' ? 'скоро' : m.state || '—')}</span>`);
+    const row = m => {
+      const s = m.score || [];
+      const hot = SC.isCandidate(m);
+      return `<li class="g-row${hot ? ' hot' : ''}">
+        <span class="g-t">${minute(m)}</span>
+        <span class="g-h">${esc(m.home)}</span>
+        <span class="g-s">${s.length ? `${s[0]}<i>:</i>${s[1]}` : '—'}</span>
+        <span class="g-a">${esc(m.away)}</span>
+        <span class="g-x">${m.c ? `<span title="Кутові">⚑ ${sum(m.c)}</span>` : ''}${m.y ? `<span class="g-yc" title="Жовті"><b></b>${sum(m.y)}</span>` : ''}</span></li>`;
+    };
+    const block = (title, list, cls) => (list.length ? `<section class="g-sec ${cls}"><h4>${title} <span class="cnt">${list.length}</span></h4>${byComp(list).map(([k, ms]) =>
+      `<div class="g-comp"><div class="g-ch">${esc(k)}</div><ul>${ms.sort((a, b) => (b.minute || 0) - (a.minute || 0)).map(row).join('')}</ul></div>`).join('')}</section>` : '');
+    guideEl.innerHTML = `<div class="g-head">
+        <div><h3>Лайв VBET</h3><p class="dim small">Станом на ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · ${state.live.length} матчів</p></div>
+        <button type="button" class="g-close" data-guide-close aria-label="Закрити">✕</button></div>
+      <div class="g-body">${state.live.length ? block('У сканері', scanned, 'in') + block('Інші турніри — не скануються', other, 'out')
+        : `<p class="empty">${state.liveErr ? esc(state.liveErr) : 'Зараз у лайві немає матчів.'}</p>`}</div>`;
+  }
+  function setGuide(open) {
+    guideOpen = open;
+    if (open) renderGuide();
+    guideEl.hidden = !open;
+    document.body.classList.toggle('guide-open', open);
+    renderFeeds();
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-guide]')) { setGuide(!guideOpen); return; }
+    if (guideOpen && (e.target.closest('[data-guide-close]') || !e.target.closest('#guide'))) setGuide(false);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && guideOpen) setGuide(false); });
+
   document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
     history.replaceState(null, '', b.dataset.tab === 'live' ? location.pathname + location.search : `#${b.dataset.tab}`);
     showTab(b.dataset.tab);

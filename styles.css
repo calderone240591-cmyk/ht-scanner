@@ -98,6 +98,62 @@ b { font-weight: 650; }
 .feed.warn i { background: var(--warn); }
 .feed.bad i { background: var(--neg); }
 
+/* ---------- кнопка «VBET лайв» і телепрограма ---------- */
+.live-btn { cursor: pointer; font: inherit; font-size: 12px; transition: border-color .2s, box-shadow .2s, color .2s; }
+.live-btn svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; margin-left: -1px; transition: transform .2s; }
+.live-btn:hover { color: #fff; border-color: rgba(120, 255, 210, .45); box-shadow: 0 0 16px rgba(90, 240, 190, .22); }
+.live-btn[aria-expanded="true"] { color: #fff; border-color: rgba(120, 255, 210, .6); box-shadow: 0 0 18px rgba(90, 240, 190, .3); }
+.live-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.guide {
+  position: fixed; z-index: 50; top: 64px; right: 24px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 88px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: rgba(7, 14, 22, .9); border: 1px solid rgba(140, 240, 210, .22); border-radius: 16px;
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .6), 0 0 40px rgba(70, 220, 170, .12), inset 0 1px 0 rgba(255, 255, 255, .06);
+  animation: guideIn .18s ease-out;
+}
+.guide[hidden] { display: none; }
+@keyframes guideIn { from { opacity: 0; transform: translateY(-8px) scale(.985); } to { opacity: 1; transform: none; } }
+.g-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px;
+  border-bottom: 1px solid rgba(140, 240, 210, .14);
+  background: linear-gradient(100deg, rgba(60, 230, 170, .14), rgba(130, 110, 255, .12) 70%, transparent);
+}
+.g-head h3 { margin: 0; font-size: 16px; letter-spacing: .3px; }
+.g-head p { margin: 2px 0 0; }
+.g-close { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; color: var(--ink-2); }
+.g-close:hover { color: #fff; border-color: rgba(120, 255, 210, .4); }
+.g-body { overflow-y: auto; padding: 6px 12px 14px; overscroll-behavior: contain; }
+.g-sec h4 { margin: 12px 4px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: #8fe8c4; display: flex; gap: 8px; align-items: center; }
+.g-sec.out h4 { color: var(--ink-3); }
+.g-sec.out .g-row { opacity: .62; }
+.g-comp { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(16, 26, 36, .55); }
+.g-ch { padding: 6px 10px; font-size: 11.5px; color: var(--ink-2); background: rgba(255, 255, 255, .03); border-bottom: 1px solid var(--line); }
+.g-comp ul { list-style: none; margin: 0; padding: 0; }
+.g-row {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr) 54px minmax(0, 1fr) 64px; align-items: center; gap: 8px;
+  padding: 7px 10px; font-size: 13px; border-top: 1px solid rgba(120, 170, 190, .07);
+}
+.g-row:first-child { border-top: 0; }
+.g-row.hot { background: linear-gradient(90deg, rgba(251, 179, 21, .12), transparent 70%); }
+.g-h { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-s {
+  justify-self: center; min-width: 46px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums;
+  padding: 2px 8px; border-radius: 6px; background: #050a10; border: 1px solid rgba(140, 240, 210, .18); color: #eafff6;
+}
+.g-s i { font-style: normal; color: var(--ink-3); margin: 0 2px; }
+.g-min { color: #ff8a8a; font-weight: 650; font-variant-numeric: tabular-nums; }
+.g-ht { color: var(--warn); font-weight: 650; font-size: 12px; }
+.g-x { display: flex; gap: 8px; justify-content: flex-end; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.g-yc { display: inline-flex; align-items: center; gap: 3px; }
+.g-yc b { width: 7px; height: 10px; border-radius: 1.5px; background: #f2c230; display: inline-block; }
+@media (max-width: 640px) {
+  .guide { top: 8px; right: 8px; left: 8px; width: auto; max-height: calc(100vh - 16px); }
+  .g-row { grid-template-columns: 50px minmax(0, 1fr) 48px minmax(0, 1fr); }
+  .g-x { display: none; }
+}
+
 /* ---------- вкладки ---------- */
 .tabs {
   position: sticky; top: 10px; z-index: 5; width: max-content; max-width: calc(100% - 32px);
