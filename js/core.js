@@ -201,13 +201,19 @@ SC.TOP_LEAGUES = [
   'Argentina|Liga Profesional', 'USA|MLS', 'Mexico|Liga MX', 'Saudi Arabia|Saudi Professional League', 'Japan|J1 League',
 ];
 const TOP_SET = new Set(SC.TOP_LEAGUES.map(s => s.toLowerCase()));
+// 25 країн цих ліг — усі їхні національні кубки й суперкубки (без кубків нижчих дивізіонів і молоді).
+SC.TOP_COUNTRIES = [...new Set(SC.TOP_LEAGUES.map(s => s.split('|')[0]))];
+const TOP_REGIONS = new Set(SC.TOP_COUNTRIES.map(s => s.toLowerCase()));
+const NAT_CUP = /\bcup\b|copa|coppa|pokal|coupe|ta[cç]a|kupa|beker|knvb|supercup|super cup|supercopa|supercoppa|superpokal|shield|del rey|emperor|king/i;
+const LOW_CUP = /serie [cd]\b|regional|amateur|trophy|challenge cup|\bliga [234]\b|landes|county|non.?league|womens?/i;
 // Єврокубки (з кваліфікацією) і клубні турніри ФІФА.
 const CUPS = /^UEFA (Champions League|Europa League|Conference League|Super Cup)\b|Club World Cup|Intercontinental/i;
 // Збірні й товариські.
 const NATIONAL = /World Cup|Nations League|UEFA Euro\b|European Championship|Copa America|Africa(n)? Cup of Nations|\bAFCON\b|Asian Cup|Gold Cup|Finalissima|Arab Cup|Friendl/i;
 // Не основний склад або не матч: молодь, дублі, резерв, ставки на турнір, статистика.
 const NOT_MAIN = /\bU-?\d{2}\b|youth|junior|juvenil|reserve|development|beloften|next gen|premier league 2|premier league cup|\bII\b|outright|statistic|olympic/i;
-const NOT_MAIN_TEAM = /\bU-?\d{2}\b|\bII\b|\sB$|\(R\)|reserves?\b|youth|\bjong\b|castilla|academy/i;
+// «Willem II» — справжній клуб, не дубль.
+const NOT_MAIN_TEAM = /\bU-?\d{2}\b|(?<!willem )\bII\b|\sB$|\(R\)|reserves?\b|youth|\bjong\b|castilla|academy/i;
 // Жінки, молодь, дублі, кібер — не показуємо ніде.
 SC.junk = (comp, home, away) => SC.isWomen(comp, home, away) || SC.skip(comp) || NOT_MAIN.test(comp || '') ||
   NOT_MAIN_TEAM.test(home || '') || NOT_MAIN_TEAM.test(away || '');
@@ -215,7 +221,8 @@ SC.allowed = (comp, region, home, away) => {
   comp = comp || ''; region = region || '';
   if (SC.isWomen(comp, home, away) || SC.skip(comp) || NOT_MAIN.test(comp)) return false;
   if (NOT_MAIN_TEAM.test(home || '') || NOT_MAIN_TEAM.test(away || '')) return false;
-  return TOP_SET.has(`${region}|${comp}`.toLowerCase()) || CUPS.test(comp) || NATIONAL.test(comp);
+  const cup = TOP_REGIONS.has(region.toLowerCase()) && NAT_CUP.test(comp) && !LOW_CUP.test(comp);
+  return TOP_SET.has(`${region}|${comp}`.toLowerCase()) || cup || CUPS.test(comp) || NATIONAL.test(comp);
 };
 
 // Стан матчу VBET → компактний вигляд.
