@@ -237,7 +237,7 @@ const TOP_SET = new Set(SC.TOP_LEAGUES.map(s => s.toLowerCase()));
 SC.TOP_COUNTRIES = [...new Set(SC.TOP_LEAGUES.map(s => s.split('|')[0]))];
 const TOP_REGIONS = new Set(SC.TOP_COUNTRIES.map(s => s.toLowerCase()));
 const NAT_CUP = /\bcup\b|copa|coppa|pokal|coupe|ta[cç]a|kupa|beker|knvb|supercup|super cup|supercopa|supercoppa|superpokal|shield|del rey|emperor|king/i;
-const LOW_CUP = /serie [cd]\b|regional|amateur|trophy|challenge cup|\bliga [234]\b|landes|county|non.?league|womens?/i;
+const LOW_CUP = /serie [cd]\b|regional|amateur|trophy|challenge cup|\bliga [234]\b|landes|county|non.?league|womens?|isthmian|northern|southern|national league|vase|oberliga|regionalliga|primavera|federaci|rfef|tercera|national [23]\b|championnat national|\b[2-9]\. ?liga\b|division (two|three|[2-9])/i;
 // Єврокубки (з кваліфікацією) і клубні турніри ФІФА.
 const CUPS = /^UEFA (Champions League|Europa League|Conference League|Super Cup)\b|Club World Cup|Intercontinental/i;
 // Збірні й товариські.
