@@ -102,13 +102,20 @@
     renderLive();
   }
 
+  // Матчі лайву лише в турнірах сканера — їх рахує кнопка і показує телепрограма.
+  const scannedLive = () => state.live.filter(m => SC.allowed(m.comp, m.region, m.home, m.away));
+  const matchesWord = n => {
+    const d = n % 10, h = n % 100;
+    return `${n} ${d === 1 && h !== 11 ? 'матч' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'матчі' : 'матчів'}`;
+  };
+
   function renderFeeds() {
     const j = state.journal;
     const vbOk = !state.liveErr && state.liveAt;
     const srvAt = j && j.updatedAt ? Date.parse(j.updatedAt) / 1000 : 0;
     const srvOk = srvAt && Date.now() / 1000 - srvAt < 300;
     $('#feeds').innerHTML = `
-      <button type="button" class="feed live-btn ${vbOk ? 'ok' : 'bad'}" data-guide aria-haspopup="dialog" aria-expanded="${guideOpen}" title="${esc(state.liveErr || 'Усі матчі лайву з рахунком')}"><i></i>VBET лайв · ${vbOk ? `${state.live.length} матчів` : esc(state.liveErr || 'зʼєднання…')}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+      <button type="button" class="feed live-btn ${vbOk ? 'ok' : 'bad'}" data-guide aria-haspopup="dialog" aria-expanded="${guideOpen}" title="${esc(state.liveErr || 'Матчі лайву в турнірах сканера, з рахунком')}"><i></i>VBET лайв · ${vbOk ? matchesWord(scannedLive().length) : esc(state.liveErr || 'зʼєднання…')}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
       <span class="feed ${srvOk ? 'ok' : srvAt ? 'warn' : 'bad'}" title="${esc(state.journalErr || '')}"><i></i>Сервер xG · ${srvAt ? ago(srvAt) : esc(state.journalErr || 'завантаження…')}</span>`;
   }
 
@@ -484,14 +491,8 @@
   const guideEl = $('#guide');
   function renderGuide() {
     const now = new Date();
-    // Жінки, молодь (U17–U23), дублі й кібер у телепрограму не потрапляють зовсім.
-    const scanned = [], other = [];
-    let junk = 0;
-    for (const m of state.live) {
-      if (SC.allowed(m.comp, m.region, m.home, m.away)) scanned.push(m);
-      else if (SC.junk(m.comp, m.home, m.away)) junk++;
-      else other.push(m);
-    }
+    // Лише турніри сканера — решта (інші ліги, жінки, молодь, дублі) не показується.
+    const scanned = scannedLive();
     const byComp = list => {
       const g = new Map();
       for (const m of list) { const k = `${m.region ? `${m.region} · ` : ''}${m.comp}`; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
@@ -511,13 +512,11 @@
     const comps = list => byComp(list).map(([k, ms]) =>
       `<div class="g-comp"><div class="g-ch">${esc(k)}</div><ul>${ms.sort((a, b) => (b.minute || 0) - (a.minute || 0)).map(row).join('')}</ul></div>`).join('');
     guideEl.innerHTML = `<div class="g-head">
-        <div><h3>Лайв VBET</h3><p class="dim small">Станом на ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · у сканері ${scanned.length} з ${scanned.length + other.length}</p></div>
+        <div><h3>Лайв VBET</h3><p class="dim small">Станом на ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · ${matchesWord(scanned.length)}</p></div>
         <button type="button" class="g-close" data-guide-close aria-label="Закрити">✕</button></div>
       <div class="g-body">
         <section class="g-sec in"><h4>У сканері <span class="cnt">${scanned.length}</span></h4>
-          ${scanned.length ? comps(scanned) : '<p class="g-none">Зараз у лайві немає матчів топ-ліг, кубків, єврокубків чи збірних.</p>'}</section>
-        ${other.length + junk ? `<p class="g-none small">Ще ${other.length + junk} матчів у турнірах, які сканер не бере, — не показуються.</p>` : ''}
-      </div>`;
+          ${scanned.length ? comps(scanned) : '<p class="g-none">Зараз у лайві немає матчів топ-ліг, кубків, єврокубків чи збірних.</p>'}</section>      </div>`;
   }
   function setGuide(open) {
     guideOpen = open;
