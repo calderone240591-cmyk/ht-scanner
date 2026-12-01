@@ -543,5 +543,18 @@
   setInterval(loadLive, LIVE_MS);
   setInterval(() => loadJournal(false), 5000);
   setInterval(renderFeeds, 5000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadLive(); loadJournal(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadLive(); loadJournal(true); checkUpdate(); } });
+
+  // Автооновлення: вийшла нова версія сайту (інша мітка ?v= у index.html) — перезавантажуємо сторінку,
+  // щоб не тиснути Ctrl+F5. Не під час відкритої телепрограми.
+  const myVer = ((document.querySelector('script[src*="js/app.js"]') || {}).src || '').match(/[?&]v=(\w+)/);
+  async function checkUpdate() {
+    if (!myVer || SC.demo || location.protocol === 'file:') return;
+    try {
+      const html = await (await fetch(`./?nc=${Date.now()}`, { cache: 'no-store' })).text();
+      const v = html.match(/js\/app\.js\?v=(\w+)/);
+      if (v && v[1] !== myVer[1] && !guideOpen) location.reload();
+    } catch {}
+  }
+  setInterval(checkUpdate, 60000);
 })();
