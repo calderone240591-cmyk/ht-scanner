@@ -49,7 +49,8 @@
   async function fetchJournal() {
     if (SC.demo) return { ...SC.demo.journal, updatedAt: SC.demo.journal.updatedAt };
     const custom = new URLSearchParams(location.search).get('journal');
-    if (!custom && needFresh() && Date.now() > apiBlockedUntil) {
+    // Завжди спершу API (свіжа версія; повтори з ETag → 304 не витрачають ліміт), raw — лише коли ліміт вичерпано.
+    if (!custom && Date.now() > apiBlockedUntil) {
       try {
         const r = await fetch(API, { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' });
         if (r.ok) return r.json();
