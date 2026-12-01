@@ -205,6 +205,9 @@
     const live = !!m;
     const snap = g || {};
     const recNow = m ? h2Recs(m) : [];
+    // xG 1-го тайму для плитки: з журналу перерви (справжній або оцінка), якщо в ставці його не записано.
+    const exH = SC.effXg(r, r && r.est, Date.now() / 1000);
+    const h1 = { ...(b0.h || {}), ...(exH && !(b0.h && b0.h.xg) ? { xg: exH.xg, xgSrc: exH.src } : {}) };
     const need = line => (line == null ? '—' : `${Math.floor(line) + 1}+`);
     const K = { cor: 'c', yc: 'y' }, WORD = { cor: 'кутових', yc: 'жовтих' };
     const htPass = grp => !!(r && K[grp] && SC.filters({ c: r.c, y: r.y })[grp]);
@@ -243,7 +246,7 @@
     return `<article class="card go active">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
-      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${b0.h && b0.h.xg ? `xG${b0.h.xgSrc && b0.h.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(b0.h.xg[0])}–${fmt(b0.h.xg[1])} · ` : ''}кут. ${sum(b0.h && b0.h.c) ?? '—'} · жовт. ${sum(b0.h && b0.h.y) ?? '—'}</span></div></div>
+      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${h1.xgSrc && h1.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
     </article>`;
   }
