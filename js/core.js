@@ -178,6 +178,38 @@ SC.settle = (n, line) => {
   for (const x of parts) s += n > x ? 1 : n === x ? 0 : -1;
   return s / parts.length;
 };
+// Підсумок за офіційними результатами VBET: ринок «Corners: Total» / «Yellow Cards: Total» → межі кількості.
+// «Over (7.5)» — більше 7.5; «Under (8.5)» — менше 8.5; «Over (7)» + «Under (7)» — рівно 7. Повертає точну кількість,
+// або { lo, hi }, якщо VBET розрахував ще не всі лінії.
+SC.RESULT_MARKET = { cor: 'Corners: Total', yc: 'Yellow Cards: Total' };
+SC.countFromResults = (lines, type) => {
+  const name = SC.RESULT_MARKET[type];
+  if (!name) return null;
+  let lo = 0, hi = Infinity, any = false;
+  for (const l of lines || []) {
+    if (l.line_name !== name) continue;
+    const ev = (l.events && l.events.event_name) || [];
+    const parse = s => { const m = String(s).match(/^(Over|Under) \(([\d.]+)\)$/); return m ? [m[1], +m[2]] : null; };
+    const xs = ev.map(parse).filter(Boolean);
+    if (!xs.length) continue;
+    any = true;
+    const over = xs.find(x => x[0] === 'Over'), under = xs.find(x => x[0] === 'Under');
+    if (over && under && over[1] === under[1]) { lo = Math.max(lo, over[1]); hi = Math.min(hi, over[1]); continue; }
+    if (over) lo = Math.max(lo, Math.floor(over[1]) + 1);
+    if (under) hi = Math.min(hi, Math.ceil(under[1]) - 1);
+  }
+  return any && lo <= hi ? { lo, hi } : null;
+};
+// Розрахунок ставки «більше line» за межами { lo, hi }: точна кількість — звичайний розрахунок; інакше лише якщо
+// межі вже вирішують половинну лінію. null — ще невідомо.
+SC.settleBounds = (b, line) => {
+  if (!b) return null;
+  if (b.lo === b.hi) return { n: b.lo, s: SC.settle(b.lo, line) };
+  if (Math.abs(line % 1) !== 0.5) return null;
+  if (b.lo > line) return { n: b.lo, s: 1 };
+  if (b.hi < line) return { n: b.hi, s: -1 };
+  return null;
+};
 SC.profit = (score, odds, stake) => (score > 0 ? stake * score * (odds - 1) : stake * score);
 SC.RES = { '1': 'Виграш', '0.5': 'Пів виграшу', '0': 'Повернення', '-0.5': 'Пів програшу', '-1': 'Програш' };
 

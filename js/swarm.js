@@ -88,6 +88,13 @@ SC.swarm = (() => {
     return out;
   }
 
+  // Офіційні результати розрахунку ринків матчу (як VBET розрахував ставки): [{ line_name, events: { event_name: [...] } }].
+  async function results(id) {
+    await open();
+    const d = await call('get_results', { game_id: id });
+    return (d && d.lines && d.lines.line) || [];
+  }
+
   const close = () => { if (ws) try { ws.close(); } catch {} ws = null; ready = null; };
-  return { live, books, close };
+  return { live, books, results, close };
 })();

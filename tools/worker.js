@@ -36,6 +36,14 @@ if (J.version !== CFG.VERSION || !J.bets) J = { version: CFG.VERSION, bets: {}, 
 J.ht = J.ht || {}; J.games = J.games || {};
 // Записи старої версії сервера без лінії VBET — це не ставки.
 for (const [id, b] of Object.entries(J.bets)) if (b.res === 'none') delete J.bets[id];
+// Кутові/жовті, розраховані достроково за живим лічильником (до 01.12) у межах 6 год, — знову в гру:
+// дочекаються офіційного розрахунку VBET.
+for (const b of Object.values(J.bets)) {
+  if ((b.type === 'cor' || b.type === 'yc') && b.how === 'early' && nowS() - (b.settledAt || 0) < 6 * 3600) {
+    for (const k of ['res', 'final', 'how', 'min', 'settledAt', 'profit']) delete b[k];
+    b.res = null;
+  }
+}
 // Ставки з кф нижче MIN_ODDS — з часів до правила «кф від 1.40»: у статистику не йдуть.
 for (const [id, b] of Object.entries(J.bets)) if (b.odds != null && b.odds < CFG.MIN_ODDS) delete J.bets[id];
 
@@ -146,6 +154,9 @@ async function pass() {
       if (m.ht) continue;
       for (const b of bets) {
         if (b.line == null) { b.res = 'none'; b.settledAt = now; b.profit = 0; dirty = true; continue; }   // лінії так і не було
+        // Достроково — лише голи. Живий лічильник кутових/жовтих VBET буває помилковим (зайвий кутовий,
+        // який потім не зараховують), тому їх розраховуємо після матчу за офіційним результатом VBET.
+        if (b.type !== 'tb' && b.type !== 'itb') continue;
         const n = SC.count(b, snap);
         if (n != null && SC.settle(n, b.line) === 1) settleBet(b, n, 'early', m.minute);
       }
@@ -160,8 +171,20 @@ async function pass() {
       g.fmCheck = now;
       try { const x = await FM.details(r.fm, r.fmFlip); if (x.finished) fin = x; } catch {}
     }
+    // Кутові й жовті — за офіційним розрахунком VBET (get_results), раз на 2 хв.
+    let vres = null;
+    if (bets.some(b => b.type === 'cor' || b.type === 'yc') && now - (g.resCheck || 0) >= 120) {
+      g.resCheck = now;
+      try { vres = await SC.swarm.results(gid); } catch {}
+    }
     for (const b of bets) {
       if (b.line == null) { b.res = 'none'; b.settledAt = now; b.profit = 0; dirty = true; continue; }
+      if (b.type === 'cor' || b.type === 'yc') {
+        const sb = vres && SC.settleBounds(SC.countFromResults(vres, b.type), b.line);
+        if (sb) { settleBet(b, sb.n, 'vbetres'); continue; }
+        // Поки VBET не розрахував — чекаємо до 3 год, далі запасні джерела.
+        if (now - g.at < 3 * 3600) continue;
+      }
       const fromFm = fin && SC.count(b, { score: fin.score, c: fin.c, y: fin.y });
       if (fromFm != null && fin) { settleBet(b, fromFm, 'fotmob'); continue; }
       const fromVb = SC.count(b, g);

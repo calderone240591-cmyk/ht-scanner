@@ -316,7 +316,7 @@
       <thead><tr><th>Час</th><th>Матч</th><th>Ставка</th><th class="num">Кф</th><th class="num">Підсумок</th><th>Результат</th><th class="num">Прибуток, грн</th></tr></thead>
       <tbody>${list.map(b => {
         const team = teamOf(b, b.home, b.away);
-        const how = b.how === 'early' ? `достроково${b.min ? ` ${b.min}'` : ''}` : b.how === 'fotmob' ? 'після матчу' : b.how === 'vbet' ? 'після матчу (VBET)' : '';
+        const how = b.how === 'early' ? `достроково${b.min ? ` ${b.min}'` : ''}` : b.how === 'fotmob' ? 'після матчу' : b.how === 'vbet' ? 'після матчу (VBET)' : b.how === 'vbetres' ? 'офіційний розрахунок VBET' : '';
         return `<tr>
           <td class="nowrap">${dt(b.at)}</td>
           <td><div class="m">${esc(b.home)} — ${esc(b.away)}</div>${full ? `<div class="dim small">${esc(b.region ? `${b.region} · ` : '')}${esc(b.comp)}</div>` : ''}</td>
