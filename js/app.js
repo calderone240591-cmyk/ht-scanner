@@ -197,7 +197,7 @@
     return out;
   }
 
-  function goCard(gid, bets) {
+  function goCard(gid, bets, active = true) {
     const m = state.live.find(x => x.id === gid);
     const g = m ? { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y } : (state.journal.games || {})[gid];
     const r = state.journal && state.journal.ht[gid];
@@ -213,6 +213,7 @@
     const htPass = grp => !!(r && K[grp] && SC.filters({ c: r.c, y: r.y })[grp]);
     // Під зафіксованою ставкою на кутові/жовті: чи діє рекомендація зараз (і з якою лінією та кф), чи вже знята.
     const nowNote = grp => {
+      if (m && !K[grp] && m.score && m.score[0] + m.score[1] > 0) return `<div class="now off">знято · гол, рахунок ${m.score[0]}:${m.score[1]}</div>`;
       if (!m || !K[grp] || !htPass(grp)) return '';
       const x = recNow.find(y => y.grp === grp);
       if (x) return `<div class="now on" title="Кількість не змінилась з перерви — рекомендація діє; лінія й кф ідуть за VBET">діє · зараз ${x.odds ? `<b>${esc(betLabel(x))}</b> · <b>${fmt(x.odds)}</b>` : `немає кф від ${fmt(CFG.MIN_ODDS)}`}</div>`;
@@ -243,7 +244,7 @@
         <td class="num"><span class="chip rec" title="Кількість не змінилась з перерви — рекомендація чинна; сервер зафіксує кф для статистики">рекомендація</span></td></tr>`;
     })).join('');
     const minute = live ? (m.ht ? 'Перерва' : m.minute ? `${m.minute}'` : esc(m.state)) : 'оновлення…';
-    return `<article class="card go active">
+    return `<article class="card go${active ? ' active' : ' off'}">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
       <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${h1.xgSrc && h1.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
@@ -273,8 +274,16 @@
       if (!SC.isSecondHalf(m)) continue;
       const act = h2Types(m);
       if (!act.size) continue;
-      const bets = open.filter(b => b.gid === m.id && act.has(b.type));
+      const bets = open.filter(b => b.gid === m.id);
       if (bets.length || h2Recs(m).some(x => x.odds)) groups.set(m.id, bets);
+    }
+    // Зафіксовані ставки, рекомендацію яких уже знято: видно до розрахунку, потім — у «Розрахованих» і статистиці.
+    const htIds = new Set(cands.map(m => m.id));
+    const doneGroups = new Map();
+    for (const b of open) {
+      if (groups.has(b.gid) || htIds.has(b.gid)) continue;
+      if (!doneGroups.has(b.gid)) doneGroups.set(b.gid, []);
+      doneGroups.get(b.gid).push(b);
     }
     const today = jBets().filter(b => b.res && b.settledAt > Date.now() / 1000 - 12 * 3600).sort((a, b) => b.settledAt - a.settledAt);
 
@@ -285,6 +294,8 @@
       ${noMarket.length || quiet.length ? `<details class="quiet" ${state.quietOpen ? 'open' : ''}><summary>Інші матчі на перерві 0:0: ${noMarket.length} — фільтр пройдено, але VBET не дає ринку · ${quiet.length} — фільтри не пройдено</summary><div class="grid">${noMarket.concat(quiet).map(htCard).join('')}</div></details>` : ''}
       <div class="sec-h"><h2>Другий тайм — рекомендації діють</h2><span class="cnt">${groups.size}</span><span class="hint">картка зникає, щойно гол, новий кутовий чи жовта ламають усі умови</span></div>
       ${groups.size ? `<div class="grid">${[...groups].map(([gid, bets]) => goCard(gid, bets)).join('')}</div>` : '<div class="empty">Зараз немає матчів 2-го тайму, де рекомендація ще діє.</div>'}
+      ${doneGroups.size ? `<div class="sec-h"><h2>Ставки в грі — рекомендацію знято</h2><span class="cnt">${doneGroups.size}</span><span class="hint">ставку зафіксовано; чекає результату, потім — у статистиці</span></div>
+        <div class="grid">${[...doneGroups].map(([gid, bets]) => goCard(gid, bets, false)).join('')}</div>` : ''}
       <div class="sec-h"><h2>Розраховані за 12 годин</h2><span class="cnt">${today.length}</span></div>
       ${today.length ? betTable(today.slice(0, 40), false) : '<div class="empty">Поки нічого.</div>'}`;
     const d = el.querySelector('details.quiet');
