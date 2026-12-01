@@ -197,6 +197,13 @@
     return out;
   }
 
+  // Коли VBET відкрив ринки кутових і жовтих (за записом сервера).
+  function mkLine(r) {
+    if (!r || !r.mk) return '';
+    const t = k => (r.mk[k] == null ? 'не було' : r.mk[k] === 'HT' ? 'з перерви' : `з ${r.mk[k]}'`);
+    return `<p class="mk dim small">Ринки VBET: кутові — ${t('cor')} · жовті — ${t('yc')}</p>`;
+  }
+
   function goCard(gid, bets, active = true) {
     const m = state.live.find(x => x.id === gid);
     const g = m ? { state: m.state, min: m.minute, score: m.score, c: m.c, y: m.y } : (state.journal.games || {})[gid];
@@ -249,6 +256,7 @@
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
       <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${h1.xgSrc && h1.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
+      ${mkLine(r)}
     </article>`;
   }
 

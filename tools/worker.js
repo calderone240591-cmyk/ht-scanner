@@ -105,6 +105,12 @@ async function pass() {
       if (J.calib.length > 3000) J.calib.splice(0, J.calib.length - 3000);
       r.calib = true; dirty = true;
     }
+    // Коли VBET уперше дав ринок (перерва або хвилина 2-го тайму) — показується в картці.
+    const bk = books.get(m.id) || {};
+    r.mk = r.mk || {};
+    for (const k of ['tb', 'cor', 'yc']) {
+      if (!r.mk[k] && ((bk[k] || []).length || (bk[`${k}2`] || []).length)) { r.mk[k] = m.ht ? 'HT' : (m.minute || 46); dirty = true; }
+    }
     const ex = SC.effXg(r, r.est, now);
     for (const rec of SC.recs({ xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
       const id = `${m.id}:${rec.key}`;

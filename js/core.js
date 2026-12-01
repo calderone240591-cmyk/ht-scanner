@@ -237,10 +237,14 @@ SC.slimLive = (g, comp, region) => {
   const state = String(info.current_game_state || '');
   const minute = String(info.current_game_time || (g.last_event && g.last_event.current_minute) || '').replace(/'/g, '');
   const score = info.score1 != null ? [Number(info.score1) || 0, Number(info.score2) || 0] : pair('goal');
+  // VBET не передає показник, поки не сталося жодної такої події (жовтих 0 — ключа yellow_card немає, «0–0» не буває).
+  // Якщо статистику матчу ведуть (є атаки/удари/кутові), відсутній показник = 0.
+  const covered = ['dangerous_attack', 'attack', 'shot_on_target', 'shot_off_target', 'corner', 'yellow_card'].some(k => st[k]);
+  const pairOr0 = k => pair(k) || (covered ? [0, 0] : null);
   return {
     id: g.id, comp: comp || '', region: region || '', home: g.team1_name || '', away: g.team2_name || '', ts: g.start_ts,
     state, ht: /^half ?time$|^ht$|^break$/i.test(state), minute: parseInt(minute, 10) || null,
-    score, s1: pair('score_set1'), c: pair('corner'), y: pair('yellow_card'), r: pair('red_card'),
+    score, s1: pair('score_set1'), c: pairOr0('corner'), y: pairOr0('yellow_card'), r: pairOr0('red_card'),
     sot: pair('shot_on_target'), blk: pair('shot_blocked'), da: pair('dangerous_attack'),
   };
 };
