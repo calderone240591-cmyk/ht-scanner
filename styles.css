@@ -126,6 +126,12 @@ b { font-weight: 650; }
 .g-body { overflow-y: auto; padding: 6px 12px 14px; overscroll-behavior: contain; }
 .g-sec h4 { margin: 12px 4px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: #8fe8c4; display: flex; gap: 8px; align-items: center; }
 .g-sec.out h4 { color: var(--ink-3); }
+.g-sec.out summary { list-style: none; cursor: pointer; }
+.g-sec.out summary::-webkit-details-marker { display: none; }
+.g-sec.out summary h4::before { content: "▸"; margin-right: 2px; transition: transform .2s; }
+.g-sec.out[open] summary h4::before { content: "▾"; }
+.g-sec.out summary:hover h4 { color: var(--ink-2); }
+.g-none { margin: 6px 4px 10px; color: var(--ink-3); font-size: 13px; }
 .g-sec.out .g-row { opacity: .62; }
 .g-comp { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(16, 26, 36, .55); }
 .g-ch { padding: 6px 10px; font-size: 11.5px; color: var(--ink-2); background: rgba(255, 255, 255, .03); border-bottom: 1px solid var(--line); }

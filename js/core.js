@@ -208,6 +208,9 @@ const NATIONAL = /World Cup|Nations League|UEFA Euro\b|European Championship|Cop
 // Не основний склад або не матч: молодь, дублі, резерв, ставки на турнір, статистика.
 const NOT_MAIN = /\bU-?\d{2}\b|youth|junior|juvenil|reserve|development|beloften|next gen|premier league 2|premier league cup|\bII\b|outright|statistic|olympic/i;
 const NOT_MAIN_TEAM = /\bU-?\d{2}\b|\bII\b|\sB$|\(R\)|reserves?\b|youth|\bjong\b|castilla|academy/i;
+// Жінки, молодь, дублі, кібер — не показуємо ніде.
+SC.junk = (comp, home, away) => SC.isWomen(comp, home, away) || SC.skip(comp) || NOT_MAIN.test(comp || '') ||
+  NOT_MAIN_TEAM.test(home || '') || NOT_MAIN_TEAM.test(away || '');
 SC.allowed = (comp, region, home, away) => {
   comp = comp || ''; region = region || '';
   if (SC.isWomen(comp, home, away) || SC.skip(comp) || NOT_MAIN.test(comp)) return false;

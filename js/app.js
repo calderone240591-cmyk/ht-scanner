@@ -483,8 +483,14 @@
   const guideEl = $('#guide');
   function renderGuide() {
     const now = new Date();
+    // Жінки, молодь (U17–U23), дублі й кібер у телепрограму не потрапляють зовсім.
     const scanned = [], other = [];
-    for (const m of state.live) (SC.allowed(m.comp, m.region, m.home, m.away) ? scanned : other).push(m);
+    let junk = 0;
+    for (const m of state.live) {
+      if (SC.allowed(m.comp, m.region, m.home, m.away)) scanned.push(m);
+      else if (SC.junk(m.comp, m.home, m.away)) junk++;
+      else other.push(m);
+    }
     const byComp = list => {
       const g = new Map();
       for (const m of list) { const k = `${m.region ? `${m.region} · ` : ''}${m.comp}`; if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
@@ -501,13 +507,17 @@
         <span class="g-a">${esc(m.away)}</span>
         <span class="g-x">${m.c ? `<span title="Кутові">⚑ ${sum(m.c)}</span>` : ''}${m.y ? `<span class="g-yc" title="Жовті"><b></b>${sum(m.y)}</span>` : ''}</span></li>`;
     };
-    const block = (title, list, cls) => (list.length ? `<section class="g-sec ${cls}"><h4>${title} <span class="cnt">${list.length}</span></h4>${byComp(list).map(([k, ms]) =>
-      `<div class="g-comp"><div class="g-ch">${esc(k)}</div><ul>${ms.sort((a, b) => (b.minute || 0) - (a.minute || 0)).map(row).join('')}</ul></div>`).join('')}</section>` : '');
+    const comps = list => byComp(list).map(([k, ms]) =>
+      `<div class="g-comp"><div class="g-ch">${esc(k)}</div><ul>${ms.sort((a, b) => (b.minute || 0) - (a.minute || 0)).map(row).join('')}</ul></div>`).join('');
     guideEl.innerHTML = `<div class="g-head">
-        <div><h3>Лайв VBET</h3><p class="dim small">Станом на ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · ${state.live.length} матчів</p></div>
+        <div><h3>Лайв VBET</h3><p class="dim small">Станом на ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} · у сканері ${scanned.length} з ${scanned.length + other.length}</p></div>
         <button type="button" class="g-close" data-guide-close aria-label="Закрити">✕</button></div>
-      <div class="g-body">${state.live.length ? block('У сканері', scanned, 'in') + block('Інші турніри — не скануються', other, 'out')
-        : `<p class="empty">${state.liveErr ? esc(state.liveErr) : 'Зараз у лайві немає матчів.'}</p>`}</div>`;
+      <div class="g-body">
+        <section class="g-sec in"><h4>У сканері <span class="cnt">${scanned.length}</span></h4>
+          ${scanned.length ? comps(scanned) : '<p class="g-none">Зараз у лайві немає матчів 30 топ-ліг, єврокубків чи збірних.</p>'}</section>
+        ${other.length ? `<details class="g-sec out"><summary><h4>Інші турніри — не скануються <span class="cnt">${other.length}</span></h4></summary>${comps(other)}</details>` : ''}
+        ${junk ? `<p class="g-none small">Приховано ${junk}: жіночі, молодіжні (U17–U23), дублі.</p>` : ''}
+      </div>`;
   }
   function setGuide(open) {
     guideOpen = open;
