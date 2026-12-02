@@ -16,6 +16,7 @@ const { execSync } = require('child_process');
 global.SC = require('../js/core.js');
 vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'swarm.js'), 'utf8'), { filename: 'swarm.js' });
 const FM = require('./fotmob.js');
+const AF = require('./apif.js');
 const { CFG } = SC;
 if (process.env.SIM) require(path.resolve(process.env.SIM))(SC, FM);   // тести: підміна джерел даних
 
@@ -47,7 +48,7 @@ for (const b of Object.values(J.bets)) {
 // Ставки з кф нижче MIN_ODDS — з часів до правила «кф від 1.40»: у статистику не йдуть.
 for (const [id, b] of Object.entries(J.bets)) if (b.odds != null && b.odds < CFG.MIN_ODDS) delete J.bets[id];
 
-let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0;
+let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0, afStatus = '';
 
 function settleBet(b, n, how, min) {
   const s = SC.settle(n, b.line);
@@ -95,6 +96,28 @@ async function pass() {
     try { fmStatus = `ok: ${(await FM.matches()).length} матчів`; } catch (e) { fmStatus = e.message; }
   }
   status.fotmob = fmStatus;
+  // API-Football: один раз на матч перерви — удари в площину й xG за 1-й тайм (точніші за VBET; xG — справжній).
+  // Ліміт 100 запитів на добу: список живих матчів кешується, на матч — один запит статистики, до 2 спроб.
+  if (AF.enabled()) {
+    AF.load(J.apif);
+    const needAf = cands.map(m => J.ht[m.id]).filter(r => !r.af && (r.afTries || 0) < 2 && now - (r.afTried || 0) >= 150);
+    if (needAf.length) {
+      try {
+        const list = await AF.live();
+        for (const r of needAf) {
+          r.afTried = now; r.afTries = (r.afTries || 0) + 1; dirty = true;
+          const f = AF.find(r, list);
+          if (!f) continue;
+          const st = await AF.stats(f.x.id, f.flip);
+          r.af = st ? { id: f.x.id, ...st } : { id: f.x.id, none: true };
+          if (st && st.xg) { r.xg = st.xg; r.xgSrc = 'apif'; }
+        }
+        afStatus = `ok · запитів сьогодні ${AF.state().used}`;
+      } catch (e) { afStatus = e.message; }
+    }
+    J.apif = AF.state();
+    status.apif = afStatus || `ok · запитів сьогодні ${AF.state().used}`;
+  }
   // 2-й тайм: VBET на перерві часто закриває ринки кутових і карток. Рекомендацію на них беремо, щойно ринок
   // з'явиться, — поки кутових/жовтих не побільшало з перерви (SC.h2Active); ТБ/ІТБ — поки 0:0 до LATE_MIN.
   const late = (live || []).filter(m => SC.isSecondHalf(m) && J.ht[m.id] && ['tb', 'cor', 'yc'].some(t => SC.h2Active(t, J.ht[m.id], m)));
@@ -120,7 +143,7 @@ async function pass() {
       if (!r.mk[k] && ((bk[k] || []).length || (bk[`${k}2`] || []).length)) { r.mk[k] = m.ht ? 'HT' : (m.minute || 46); dirty = true; }
     }
     const ex = SC.effXg(r, r.est, now);
-    const sot1 = r.stat ? r.stat.sot : null;   // удари в площину за 1-й тайм (знімок перерви)
+    const sot1 = SC.sot1(r);   // удари в площину за 1-й тайм: API-Football, інакше знімок VBET на перерві
     for (const rec of SC.recs({ sot: sot1, xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];

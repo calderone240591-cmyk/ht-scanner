@@ -146,6 +146,8 @@ SC.isSecondHalf = m => !!(m && !m.ht && /set2/i.test(m.state || ''));
 //   без них:         xG ≈ 0.2228·удари в площину + 0.0625·кутові (R² 0.35).
 // Якщо ударів немає, лише небезпечні атаки: удари ≈ 0.0525·атаки (живі матчі VBET, 30.11.2026).
 // Це не справжній xG: на порозі 0.79 збігається з фактом приблизно в 59% спрацювань.
+// Удари в площину за 1-й тайм: API-Football (r.af), інакше знімок VBET на перерві (r.stat), інакше матч зараз.
+SC.sot1 = (r, m) => (r && r.af && r.af.sot) || (r && r.stat && r.stat.sot) || (m && m.sot) || null;
 SC.XG_EST = { sot: 0.2228, cor: 0.0625, sotB: 0.2024, blk: 0.1003, corB: 0.0167, daSot: 0.0525 };
 const r2 = v => Math.round(v * 100) / 100;
 SC.estXg = m => {
@@ -156,10 +158,11 @@ SC.estXg = m => {
 };
 // Чинний xG перерви: справжній FotMob, а якщо FotMob його не дає (ліги немає, ліга без xG або
 // 2 хв без відповіді) — оцінка. r — запис перерви сервера, est — SC.estXg.
-SC.XG_SRC = { fotmob: 'xG FotMob', shots: 'оцінка за ударами', attacks: 'оцінка за атаками' };
+SC.XG_SRC = { fotmob: 'xG FotMob', apif: 'xG API-Football', shots: 'оцінка за ударами', attacks: 'оцінка за атаками' };
+SC.isEst = src => src === 'shots' || src === 'attacks';   // xG — оцінка, не справжній
 SC.effXg = (r, est, now) => {
   if (!r) return null;                         // сервер ще не дивився FotMob
-  if (r.xg) return { xg: r.xg, src: 'fotmob' };
+  if (r.xg) return { xg: r.xg, src: r.xgSrc || 'fotmob' };
   const fmDone = r.noXg || (r.fmTried && !r.fm) || now - (r.seen || now) >= 120;
   return fmDone && est ? est : null;
 };
@@ -291,11 +294,14 @@ SC.isCandidate = m => !!(m && m.ht && m.score && m.score[0] === 0 && m.score[1] 
 // ---------- назви команд (зіставлення VBET ↔ FotMob) ----------
 const STOP = new Set(['fc', 'cf', 'afc', 'sc', 'ac', 'as', 'ssc', 'cd', 'ud', 'sd', 'rc', 'us', 'fk', 'sk', 'if', 'bk', 'club', 'de', 'the', 'and', 'calcio', 'sv', 'vfl', 'vfb', 'tsg', 'ca', 'cs', 'se', 'rcd', 'ogc', 'losc', 'stade', 'nk', 'hnk', 'gnk', 'fsv', 'kv', 'krc', 'ks', 'cfr', 'csd', 'futbol', 'football', 'soccer']);
 const MARK = { u17: 'U17', u18: 'U18', u19: 'U19', u20: 'U20', u21: 'U21', u22: 'U22', u23: 'U23', ii: 'II', reserves: 'II', youth: 'Y', castilla: 'II', jong: 'II' };
+// Різні написання однієї команди в різних джерелах.
+const ALIAS = { kobenhavn: 'copenhagen', munchen: 'munich', olympiakos: 'olympiacos', thessalonikis: 'thessaloniki', kifisias: 'kifisia' };
 SC.parseName = s => {
   const raw = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
   const marks = new Set(), tokens = [];
   raw.forEach((t, i) => {
+    t = ALIAS[t] || t;
     if (MARK[t]) { marks.add(MARK[t]); return; }
     if (t === 'b' && i === raw.length - 1 && i > 0) { marks.add('II'); return; }
     if (STOP.has(t) || /^\d+$/.test(t)) return;

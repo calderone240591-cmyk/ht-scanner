@@ -38,6 +38,7 @@ jobs:
         working-directory: journal
         env:
           PUBLISH: '1'
+          APIF_KEY: ${{ secrets.APIF_KEY }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

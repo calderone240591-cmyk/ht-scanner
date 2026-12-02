@@ -133,7 +133,7 @@
   function xgLine(m, ex, ok) {
     const r = state.journal && state.journal.ht[m.id];
     let v, k = 'xG', title = '';
-    if (ex) { v = xgText(ex); if (ex.src !== 'fotmob') { k = 'xG ≈ оцінка'; title = SC.XG_SRC[ex.src]; } }
+    if (ex) { v = xgText(ex); if (SC.isEst(ex.src)) { k = 'xG ≈ оцінка'; title = SC.XG_SRC[ex.src]; } }
     else if (!r) v = '<span class="dim">сервер шукає…</span>';
     else if (r.fm && !r.noXg) v = '<span class="dim">чекаємо FotMob…</span>';
     else v = '<span class="dim">немає даних</span>';
@@ -144,7 +144,8 @@
 
   function htCard(m) {
     const ex = xgNow(m);
-    const h = { sot: m.sot, xg: ex ? ex.xg : null, c: m.c, y: m.y };
+    const r0 = state.journal && state.journal.ht[m.id];
+    const h = { sot: SC.sot1(r0, m), xg: ex ? ex.xg : null, c: m.c, y: m.y };
     const f = SC.filters(h);
     const book = state.books.get(m.id);
     const recs = SC.recs(h, book);
@@ -170,7 +171,7 @@
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
       <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
-      <div class="stats">${statLine('У площину', m.sot, f.tb || f.itb, ex ? `<span class="d">xG${ex.src !== 'fotmob' ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}</span>` : '')}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
+      <div class="stats">${statLine(r0 && r0.af && r0.af.sot ? 'У площину · API-F' : 'У площину', h.sot, f.tb || f.itb, ex ? `<span class="d">xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}</span>` : '')}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
       <div class="fbs">${filterBadge(f.tb, `у площину ≥ ${CFG.TB_SOT_MIN} → ТБ`)}${filterBadge(f.itb, `≥ ${CFG.ITB_SOT_MIN} в однієї → ІТБ`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
       ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty-s">Фільтри поки не виконані.</p>'}
@@ -190,7 +191,7 @@
     const out = new Set();
     const r = state.journal && state.journal.ht[m.id];
     if (!r) return out;
-    const f = SC.filters({ sot: r.stat ? r.stat.sot : null, c: r.c, y: r.y });
+    const f = SC.filters({ sot: SC.sot1(r), c: r.c, y: r.y });
     const has = t => jBets().some(b => b.gid === m.id && b.type === t);
     if (m.score && m.score[0] === 0 && m.score[1] === 0) { if (f.tb || has('tb')) out.add('tb'); if (f.itb || has('itb')) out.add('itb'); }
     if (f.cor && SC.h2Active('cor', r, m)) out.add('cor');
@@ -255,7 +256,7 @@
     return `<article class="card go${active ? ' active' : ' off'}">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
-      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${h1.xgSrc && h1.xgSrc !== 'fotmob' ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
+      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${SC.isEst(h1.xgSrc) ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
       ${mkLine(r)}
     </article>`;
@@ -332,7 +333,7 @@
   // ---------- вкладка «Статистика» ----------
   const PERIODS = { all: ['Весь час', Infinity], d30: ['30 днів', 30], d7: ['7 днів', 7], d1: ['Сьогодні', 1] };
   const counted = b => b.odds && ['1', '0.5', '0', '-0.5', '-1'].includes(b.res);
-  const isEst = b => !!(b.h && b.h.xgSrc && b.h.xgSrc !== 'fotmob');
+  const isEst = b => !!(b.h && SC.isEst(b.h.xgSrc));
   // ІТБ і ТБ: окремо ставки за справжнім xG і за оцінкою — щоб було видно, чи оцінка себе виправдовує.
   function split(L) {
     const row = (name, list) => {
