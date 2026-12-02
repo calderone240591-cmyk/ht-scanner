@@ -24,7 +24,7 @@ SC.CFG = {
 
 SC.TYPES = {
   itb: { name: 'ІТБ', full: 'Індивідуальний тотал більше', filter: 'xg' },
-  tb:  { name: 'ТБ', full: 'Тотал голів більше', filter: 'xg' },
+  tb:  { name: 'ТБ', full: 'Тотал голів більше', filter: 'ht00' },
   cor: { name: 'ТБ кутових', full: 'Тотал кутових більше', filter: 'cor' },
   yc:  { name: 'ТБ жовтих', full: 'Тотал жовтих карток більше', filter: 'yc' },
 };
@@ -115,10 +115,10 @@ SC.recs = (h, book, cur) => {
     if (!ls.length) out.push({ key: grp, grp, type, team, line: null, odds: null });
     for (const o of ls) out.push({ key: `${grp}-${o.line}`, grp, type, team, line: o.line, odds: o.odds });
   };
-  if (f.xg) {
-    goal('tb', 'tb');
-    h.xg.forEach((v, i) => { if (v > SC.CFG.XG_MIN) goal(`itb${i + 1}`, 'itb', i + 1); });
-  }
+  // ТБ — на кожен матч, що пішов на перерву 0:0 (рішення користувача 02.12: без умови xG, лише кф від MIN_ODDS).
+  goal('tb', 'tb');
+  // ІТБ — лише коли xG вказує на команду.
+  if (f.xg) h.xg.forEach((v, i) => { if (v > SC.CFG.XG_MIN) goal(`itb${i + 1}`, 'itb', i + 1); });
   if (f.cor) { const x = lineFor(book, 'cor', nowC); out.push({ key: 'cor', grp: 'cor', type: 'cor', line: x ? x.line : null, odds: x ? x.odds : null }); }
   if (f.yc) { const x = lineFor(book, 'yc', nowY); out.push({ key: 'yc', grp: 'yc', type: 'yc', line: x ? x.line : null, odds: x ? x.odds : null }); }
   return out;

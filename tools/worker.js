@@ -130,8 +130,12 @@ async function pass() {
       if (!b && Object.values(J.bets).filter(x => x.gid === m.id && SC.grpOf(x) === rec.grp).length >= SC.GRP_MAX(rec.grp)) continue;
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
-          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, c: r.c, y: r.y }, res: null };
+          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), c: r.c, y: r.y }, res: null };
         if (!m.ht) J.bets[id].late = m.minute || 46;   // кф узято на початку 2-го тайму
+        dirty = true;
+      } else if (!b.res && ex && b.h && !b.h.xg && m.ht) {
+        // ТБ зафіксовано раніше, ніж з'явився xG, — дописуємо xG перерви (для розбивки в статистиці).
+        Object.assign(b.h, { xg: ex.xg, xgSrc: ex.src, xgHit: ex.xg.some(v => v > CFG.XG_MIN) });
         dirty = true;
       } else if (!b.res && b.odds == null && rec.odds != null) {
         Object.assign(b, { line: rec.line, odds: rec.odds, oddsAt: now });
