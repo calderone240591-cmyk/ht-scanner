@@ -50,6 +50,9 @@ function find(r, list) {
   const H = SC.parseName(r.home), A = SC.parseName(r.away);
   let best = null;
   for (const x of list || []) {
+    // Матч VBET — на перерві: в API-Football він теж має бути на перерві або біля неї (захист від схожих назв).
+    const near = x.status === 'HT' || (x.status === '1H' && (x.elapsed || 0) >= 40) || (x.status === '2H' && (x.elapsed || 0) <= 55);
+    if (!near) continue;
     const h = SC.parseName(x.home), a = SC.parseName(x.away);
     const s = Math.min(SC.nameSim(H, h), SC.nameSim(A, a)), sf = Math.min(SC.nameSim(H, a), SC.nameSim(A, h));
     const sc = Math.max(s, sf);
