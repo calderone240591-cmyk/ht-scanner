@@ -297,7 +297,8 @@ const MARK = { u17: 'U17', u18: 'U18', u19: 'U19', u20: 'U20', u21: 'U21', u22: 
 // Різні написання однієї команди в різних джерелах.
 const ALIAS = { kobenhavn: 'copenhagen', munchen: 'munich', olympiakos: 'olympiacos', thessalonikis: 'thessaloniki', kifisias: 'kifisia' };
 SC.parseName = s => {
-  const raw = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const raw = String(s || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
   const marks = new Set(), tokens = [];
   raw.forEach((t, i) => {
