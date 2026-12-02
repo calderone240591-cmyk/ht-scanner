@@ -82,4 +82,15 @@ async function stats(id, flip) {
   return { sot, xg: pair('expected_goals'), c: pair('Corner Kicks'), y: pair('Yellow Cards'), shots: pair('Total Shots') };
 }
 
-module.exports = { enabled, load, state, left, live, find, stats };
+// Стан акаунта (/status не рахується в ліміт): чи пускає API з цієї адреси, і скільки запитів уже використано за добу.
+async function check() {
+  const r = await fetch(`${HOST}/status`, { headers: { 'x-apisports-key': KEY }, signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  const err = j.errors && (Array.isArray(j.errors) ? j.errors.length : Object.keys(j.errors).length);
+  if (!r.ok || err || !j.response || !j.response.requests) throw new Error(`API-Football: ${r.status} ${JSON.stringify(j.errors || '').slice(0, 120)}`);
+  const q = j.response.requests;
+  budget = { day: today(), used: Math.max(budget.day === today() ? budget.used : 0, q.current), remaining: q.limit_day - q.current };
+  return `ok · ${q.current}/${q.limit_day} за добу`;
+}
+
+module.exports = { enabled, load, state, left, live, find, stats, check };

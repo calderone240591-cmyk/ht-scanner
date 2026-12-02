@@ -48,7 +48,7 @@ for (const b of Object.values(J.bets)) {
 // Ставки з кф нижче MIN_ODDS — з часів до правила «кф від 1.40»: у статистику не йдуть.
 for (const [id, b] of Object.entries(J.bets)) if (b.odds != null && b.odds < CFG.MIN_ODDS) delete J.bets[id];
 
-let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0, afStatus = '';
+let lastPush = 0, dirty = false, fmStatus = '', fmCheckedAt = 0, afStatus = '', afCheckedAt = 0;
 
 function settleBet(b, n, how, min) {
   const s = SC.settle(n, b.line);
@@ -100,6 +100,11 @@ async function pass() {
   // Ліміт 100 запитів на добу: список живих матчів кешується, на матч — один запит статистики, до 2 спроб.
   if (AF.enabled()) {
     AF.load(J.apif);
+    // Раз на 30 хв — стан акаунта (не витрачає ліміт): видно, чи API пускає сервер, і скільки запитів використано.
+    if (now - afCheckedAt >= 1800) {
+      afCheckedAt = now;
+      try { afStatus = await AF.check(); } catch (e) { afStatus = e.message; }
+    }
     const needAf = cands.map(m => J.ht[m.id]).filter(r => !r.af && (r.afTries || 0) < 2 && now - (r.afTried || 0) >= 150);
     if (needAf.length) {
       try {
@@ -112,11 +117,11 @@ async function pass() {
           r.af = st ? { id: f.x.id, ...st } : { id: f.x.id, none: true };
           if (st && st.xg) { r.xg = st.xg; r.xgSrc = 'apif'; }
         }
-        afStatus = `ok · запитів сьогодні ${AF.state().used}`;
+        afStatus = `ok · використано сьогодні ${AF.state().used}`;
       } catch (e) { afStatus = e.message; }
     }
     J.apif = AF.state();
-    status.apif = afStatus || `ok · запитів сьогодні ${AF.state().used}`;
+    status.apif = afStatus;
   }
   // 2-й тайм: VBET на перерві часто закриває ринки кутових і карток. Рекомендацію на них беремо, щойно ринок
   // з'явиться, — поки кутових/жовтих не побільшало з перерви (SC.h2Active); ТБ/ІТБ — поки 0:0 до LATE_MIN.
