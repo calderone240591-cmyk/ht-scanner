@@ -9,7 +9,9 @@ var SC = (typeof SC !== 'undefined' && SC) || {};
 SC.CFG = {
   // Зміна VERSION обнуляє серверний журнал (статистику).
   VERSION: '2026-11-30c',
-  XG_MIN: 0.79,          // xG має ПЕРЕВИЩУВАТИ це значення
+  XG_MIN: 0.79,          // xG — лише для показу (фільтр голів тепер за ударами)
+  TB_SOT_MIN: 6,         // ТБ: ударів у площину за 1-й тайм обох команд разом — 6 або більше
+  ITB_SOT_MIN: 5,        // ІТБ: ударів у площину за 1-й тайм у команди — 5 або більше
   CORNERS_MAX: 3,        // кутових за 1-й тайм: 3 або менше
   YELLOW_MAX: 1,         // жовтих за 1-й тайм: 1 або менше
   GOAL_LINE: 0.5,        // ТБ і ІТБ: починаємо з лінії 0.5 (при 0:0 — «буде гол»)
@@ -23,8 +25,8 @@ SC.CFG = {
 };
 
 SC.TYPES = {
-  itb: { name: 'ІТБ', full: 'Індивідуальний тотал більше', filter: 'xg' },
-  tb:  { name: 'ТБ', full: 'Тотал голів більше', filter: 'ht00' },
+  itb: { name: 'ІТБ', full: 'Індивідуальний тотал більше', filter: 'itb' },
+  tb:  { name: 'ТБ', full: 'Тотал голів більше', filter: 'tb' },
   cor: { name: 'ТБ кутових', full: 'Тотал кутових більше', filter: 'cor' },
   yc:  { name: 'ТБ жовтих', full: 'Тотал жовтих карток більше', filter: 'yc' },
 };
@@ -87,9 +89,13 @@ function lineFor(book, key, now) {
 
 // ---------- фільтри й рекомендації ----------
 const sum = p => (p ? p[0] + p[1] : null);
-// h — статистика 1-го тайму: { xg:[a,b]|null, c:[a,b]|null, y:[a,b]|null }
+// h — статистика 1-го тайму: { sot:[a,b]|null, xg:[a,b]|null, c:[a,b]|null, y:[a,b]|null }
+// Голи (рішення користувача 02.12): ТБ — ударів у площину обох команд разом ≥ TB_SOT_MIN; ІТБ — у команди ≥ ITB_SOT_MIN.
+// xG лише показується (і пишеться в ставку) — фільтром більше не є.
 SC.filters = h => ({
-  xg: h.xg ? h.xg.some(v => v > SC.CFG.XG_MIN) : null,     // null — даних немає
+  tb: h.sot ? sum(h.sot) >= SC.CFG.TB_SOT_MIN : null,       // null — даних немає
+  itb: h.sot ? h.sot.some(v => v >= SC.CFG.ITB_SOT_MIN) : null,
+  xg: h.xg ? h.xg.some(v => v > SC.CFG.XG_MIN) : null,
   cor: h.c ? sum(h.c) <= SC.CFG.CORNERS_MAX : null,
   yc: h.y ? sum(h.y) <= SC.CFG.YELLOW_MAX : null,
 });
@@ -115,10 +121,8 @@ SC.recs = (h, book, cur) => {
     if (!ls.length) out.push({ key: grp, grp, type, team, line: null, odds: null });
     for (const o of ls) out.push({ key: `${grp}-${o.line}`, grp, type, team, line: o.line, odds: o.odds });
   };
-  // ТБ — на кожен матч, що пішов на перерву 0:0 (рішення користувача 02.12: без умови xG, лише кф від MIN_ODDS).
-  goal('tb', 'tb');
-  // ІТБ — лише коли xG вказує на команду.
-  if (f.xg) h.xg.forEach((v, i) => { if (v > SC.CFG.XG_MIN) goal(`itb${i + 1}`, 'itb', i + 1); });
+  if (f.tb) goal('tb', 'tb');
+  if (f.itb) h.sot.forEach((v, i) => { if (v >= SC.CFG.ITB_SOT_MIN) goal(`itb${i + 1}`, 'itb', i + 1); });
   if (f.cor) { const x = lineFor(book, 'cor', nowC); out.push({ key: 'cor', grp: 'cor', type: 'cor', line: x ? x.line : null, odds: x ? x.odds : null }); }
   if (f.yc) { const x = lineFor(book, 'yc', nowY); out.push({ key: 'yc', grp: 'yc', type: 'yc', line: x ? x.line : null, odds: x ? x.odds : null }); }
   return out;

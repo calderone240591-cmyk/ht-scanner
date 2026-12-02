@@ -6,10 +6,10 @@
   const live = [
     // 1. Топ-ліга: справжній xG FotMob; на перерві VBET закрив ринки кутових і карток.
     { id: 101, comp: 'Serie A', region: 'Italy', home: 'Napoli', away: 'Torino', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
-      score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(1, 0), r: P(0, 0), sot: P(4, 1), blk: P(2, 0), da: P(24, 9) },
+      score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(1, 0), r: P(0, 0), sot: P(5, 2), blk: P(2, 0), da: P(24, 9) },
     // 2. Нижча ліга без xG у FotMob: оцінка за ударами в площину.
     { id: 102, comp: 'Premier League', region: 'Ukraine', home: 'Kryvbas', away: 'Rukh Lviv', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
-      score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(1, 1), r: P(0, 0), sot: P(4, 1), blk: null, da: P(21, 12) },
+      score: P(0, 0), s1: P(0, 0), c: P(4, 2), y: P(1, 1), r: P(0, 0), sot: P(5, 1), blk: null, da: P(21, 12) },
     // 3. Лише небезпечні атаки; кутових і жовтих мало, але VBET не дає ринків.
     { id: 103, comp: 'International Friendlies', region: 'World', home: 'Georgia', away: 'Armenia', ts: now - 3300, state: 'Half Time', ht: true, minute: 45,
       score: P(0, 0), s1: P(0, 0), c: P(1, 1), y: P(0, 0), r: P(0, 0), sot: null, blk: null, da: P(14, 11) },

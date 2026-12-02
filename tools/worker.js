@@ -120,7 +120,8 @@ async function pass() {
       if (!r.mk[k] && ((bk[k] || []).length || (bk[`${k}2`] || []).length)) { r.mk[k] = m.ht ? 'HT' : (m.minute || 46); dirty = true; }
     }
     const ex = SC.effXg(r, r.est, now);
-    for (const rec of SC.recs({ xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
+    const sot1 = r.stat ? r.stat.sot : null;   // удари в площину за 1-й тайм (знімок перерви)
+    for (const rec of SC.recs({ sot: sot1, xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];
       // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
@@ -130,7 +131,7 @@ async function pass() {
       if (!b && Object.values(J.bets).filter(x => x.gid === m.id && SC.grpOf(x) === rec.grp).length >= SC.GRP_MAX(rec.grp)) continue;
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
-          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), c: r.c, y: r.y }, res: null };
+          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), sot: sot1, c: r.c, y: r.y }, res: null };
         if (!m.ht) J.bets[id].late = m.minute || 46;   // кф узято на початку 2-го тайму
         dirty = true;
       } else if (!b.res && ex && b.h && !b.h.xg && m.ht) {
