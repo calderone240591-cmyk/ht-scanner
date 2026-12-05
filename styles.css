@@ -360,3 +360,7 @@ section > .tbl-wrap { background: var(--panel); border: 1px solid var(--line); b
 .fq.off .fq-i { color: var(--neg); }
 .fq.off .fq-n { color: var(--ink-2); text-decoration: line-through; text-decoration-color: rgba(240, 113, 111, .7); }
 .fq.na .fq-i { color: var(--ink-3); }
+.stats.s4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stats.s4 .st { padding: 5px 7px; }
+.stats.s4 .st .k { font-size: 10px; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats.s4 .st .d { font-size: 10px; }

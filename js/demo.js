@@ -103,9 +103,9 @@
       102: { id: 102, fm: null, fmTried: now - 140, seen: now - 150 },
       103: { id: 103, fm: null, fmTried: now - 140, seen: now - 150 },
       104: { id: 104, fm: 2, xg: [0.38, 0.29], seen: now - 150 },
-      105: { id: 105, fm: 3, xg: [0.83, 0.37], seen: now - 2400, c: [2, 1], y: [1, 0] },
-      108: { id: 108, fm: 4, xg: [0.41, 0.3], seen: now - 2900, c: [1, 1], y: [0, 1] },
-      106: { id: 106, fm: null, fmTried: now - 2600, seen: now - 2700, c: [1, 2], y: [0, 1] },
+      105: { id: 105, fm: 3, xg: [0.83, 0.37], seen: now - 2400, c: [2, 1], y: [1, 0], stat: { sot: [4, 2], off: [3, 2], blk: [1, 0] } },
+      108: { id: 108, fm: 4, xg: [0.41, 0.3], seen: now - 2900, c: [1, 1], y: [0, 1], stat: { sot: [1, 1], off: [3, 2], blk: [1, 0] } },
+      106: { id: 106, fm: null, fmTried: now - 2600, seen: now - 2700, c: [1, 2], y: [0, 1], stat: { sot: [4, 1], off: [2, 2], blk: [1, 1] } },
     },
     games: {},
   };

@@ -80,16 +80,18 @@
       // raw може бути старішим за вже отриманий з API — не відкочуємось.
       if (state.journal && state.journal.updatedAt > j.updatedAt) return;
       const changed = !state.journal || state.journal.updatedAt !== j.updatedAt;
+      const first = !state.journal;
       state.journal = j; state.journalAt = Date.now(); state.journalErr = null;
+      if (first) loadLive();   // ринки матчів 2-го тайму можна взяти лише знаючи журнал перерв
       if (changed) { renderLive(); if (state.tab === 'stats') renderStats(); }
     } catch (e) { state.journalErr = e.message; }
     renderFeeds();
   }
 
   // ---------- лайв VBET ----------
-  let liveBusy = false;
+  let liveBusy = false, liveAgain = false;
   async function loadLive() {
-    if (liveBusy) return;
+    if (liveBusy) { liveAgain = true; return; }   // повторимо одразу після поточного
     liveBusy = true;
     try {
       const live = await SC.swarm.live();
@@ -101,6 +103,7 @@
     liveBusy = false;
     renderFeeds();
     renderLive();
+    if (liveAgain) { liveAgain = false; loadLive(); }
   }
 
   // Матчі лайву лише в турнірах сканера — їх рахує кнопка і показує телепрограма.
@@ -140,6 +143,7 @@
     return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}" title="${esc(title)}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   }
   const srcMark = () => '';   // фільтр голів тепер за ударами — позначка «xG≈» більше не потрібна
+  const xgNote = ex => (ex ? `<span class="d">xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}</span>` : '');
   // Квадрат фільтра ринку: пройдено — зелена галочка, ні — червоний хрестик, даних немає — «…».
   const filterBox = (t, name, ok, cond) => `<div class="fq ${ok === true ? 'on' : ok === false ? 'off' : 'na'}" title="${esc(cond.replace('<br>', ' '))}">
       <span class="fq-n"><span class="dot" style="background:${COLORS[t]}"></span>${name}</span>
@@ -176,7 +180,7 @@
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
       <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
-      <div class="stats">${statLine(r0 && r0.af && r0.af.sot ? 'У площину · API-F' : 'У площину', h.sot, f.tb || f.itb, `<span class="d">${h.shots ? `ударів ${h.shots[0] + h.shots[1]} (${h.shots[0]}–${h.shots[1]})` : ''}${h.shots && ex ? ' · ' : ''}${ex ? `xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}` : ''}</span>`)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
+      <div class="stats s4">${statLine('У площину', h.sot, f.tbSot || f.itb, xgNote(ex))}${statLine('Удари', h.shots, f.tbShots, r0 && r0.af && r0.af.shots ? '<span class="d">API-Football</span>' : '')}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
       <div class="fbx">${filterBox('tb', 'ТБ', f.tb, `площина ≥ ${CFG.TB_SOT_MIN}<br>або удари ≥ ${CFG.TB_SHOTS_MIN}`)}${filterBox('itb', 'ІТБ', f.itb, `площина ≥ ${CFG.ITB_SOT_MIN}<br>в однієї`)}${filterBox('cor', 'Кутові', f.cor, `≤ ${CFG.CORNERS_MAX}<br>за 1-й тайм`)}${filterBox('yc', 'Жовті', f.yc, `≤ ${CFG.YELLOW_MAX}<br>за 1-й тайм`)}</div>
       ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty-s">Фільтри поки не виконані.</p>'}
@@ -221,6 +225,9 @@
     const recNow = m ? h2Recs(m) : [];
     // xG 1-го тайму для плитки: з журналу перерви (справжній або оцінка), якщо в ставці його не записано.
     const exH = SC.effXg(r, r && r.est, Date.now() / 1000);
+    // Фільтри 1-го тайму (з журналу перерви) — для плиток ударів і квадратів у картці 2-го тайму.
+    const fg = { sot: SC.sot1(r) || (b0.h && b0.h.sot) || null, shots: SC.shots1(r) || (b0.h && b0.h.shots) || null };
+    fg.f = SC.filters({ sot: fg.sot, shots: fg.shots, c: r ? r.c : null, y: r ? r.y : null });
     const h1 = { ...(b0.h || {}), ...(exH && !(b0.h && b0.h.xg) ? { xg: exH.xg, xgSrc: exH.src } : {}) };
     const need = line => (line == null ? '—' : `${Math.floor(line) + 1}+`);
     const K = { cor: 'c', yc: 'y' }, WORD = { cor: 'кутових', yc: 'жовтих' };
@@ -261,7 +268,8 @@
     return `<article class="card go${active ? ' active' : ' off'}">
       <div class="card-h"><span class="lg">${esc(b0.region ? `${b0.region} · ` : '')}${esc(b0.comp)}</span><span class="badge ${live ? 'live' : 'wait'}">${live ? '<i></i>' : ''}${minute}</span></div>
       <div class="teams"><span class="tm">${esc(b0.home)}</span><span class="sc">${snap.score ? `${snap.score[0]} : ${snap.score[1]}` : '— : —'}</span><span class="tm r">${esc(b0.away)}</span></div>
-      <div class="stats">${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}<div class="st na"><span class="k">1-й тайм</span><span class="v dim">${h1.xg ? `xG${SC.isEst(h1.xgSrc) ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])} · ` : ''}кут. ${sum(h1.c) ?? '—'} · жовт. ${sum(h1.y) ?? '—'}</span></div></div>
+      <div class="stats s4">${statLine('У площину', fg.sot, fg.f.tbSot || fg.f.itb, `<span class="d">1-й тайм${h1.xg ? ` · xG${SC.isEst(h1.xgSrc) ? '≈' : ''} ${fmt(h1.xg[0])}–${fmt(h1.xg[1])}` : ''}</span>`)}${statLine('Удари', fg.shots, fg.f.tbShots, '<span class="d">1-й тайм</span>')}${h2Stat('Кутові', 'cor')}${h2Stat('Жовті', 'yc')}</div>
+      ${r ? `<div class="fbx">${filterBox('tb', 'ТБ', fg.f.tb, `площина ≥ ${CFG.TB_SOT_MIN}<br>або удари ≥ ${CFG.TB_SHOTS_MIN}`)}${filterBox('itb', 'ІТБ', fg.f.itb, `площина ≥ ${CFG.ITB_SOT_MIN}<br>в однієї`)}${filterBox('cor', 'Кутові', fg.f.cor, `≤ ${CFG.CORNERS_MAX}<br>за 1-й тайм`)}${filterBox('yc', 'Жовті', fg.f.yc, `≤ ${CFG.YELLOW_MAX}<br>за 1-й тайм`)}</div>` : ''}
       <table class="recs"><thead><tr><th>Ставка</th><th class="num">Кф</th><th class="num">Набрано</th><th class="num">Стан</th></tr></thead><tbody>${rows}</tbody></table>
       ${mkLine(r)}
     </article>`;
