@@ -11,6 +11,7 @@ SC.CFG = {
   VERSION: '2026-11-30c',
   XG_MIN: 0.79,          // xG — лише для показу (фільтр голів тепер за ударами)
   TB_SOT_MIN: 6,         // ТБ: ударів у площину за 1-й тайм обох команд разом — 6 або більше
+  TB_SHOTS_MIN: 10,      // ТБ (альтернатива): усіх ударів за 1-й тайм обох команд разом — 10 або більше
   ITB_SOT_MIN: 5,        // ІТБ: ударів у площину за 1-й тайм у команди — 5 або більше
   CORNERS_MAX: 3,        // кутових за 1-й тайм: 3 або менше
   YELLOW_MAX: 1,         // жовтих за 1-й тайм: 1 або менше
@@ -93,7 +94,10 @@ const sum = p => (p ? p[0] + p[1] : null);
 // Голи (рішення користувача 02.12): ТБ — ударів у площину обох команд разом ≥ TB_SOT_MIN; ІТБ — у команди ≥ ITB_SOT_MIN.
 // xG лише показується (і пишеться в ставку) — фільтром більше не є.
 SC.filters = h => ({
-  tb: h.sot ? sum(h.sot) >= SC.CFG.TB_SOT_MIN : null,       // null — даних немає
+  // ТБ — або удари в площину разом ≥ TB_SOT_MIN, або всі удари разом ≥ TB_SHOTS_MIN (рішення користувача 05.12).
+  tb: h.sot || h.shots ? (h.sot ? sum(h.sot) >= SC.CFG.TB_SOT_MIN : false) || (h.shots ? sum(h.shots) >= SC.CFG.TB_SHOTS_MIN : false) : null,
+  tbSot: h.sot ? sum(h.sot) >= SC.CFG.TB_SOT_MIN : null,
+  tbShots: h.shots ? sum(h.shots) >= SC.CFG.TB_SHOTS_MIN : null,
   itb: h.sot ? h.sot.some(v => v >= SC.CFG.ITB_SOT_MIN) : null,
   xg: h.xg ? h.xg.some(v => v > SC.CFG.XG_MIN) : null,
   cor: h.c ? sum(h.c) <= SC.CFG.CORNERS_MAX : null,
@@ -148,6 +152,9 @@ SC.isSecondHalf = m => !!(m && !m.ht && /set2/i.test(m.state || ''));
 // Це не справжній xG: на порозі 0.79 збігається з фактом приблизно в 59% спрацювань.
 // Удари в площину за 1-й тайм: API-Football (r.af), інакше знімок VBET на перерві (r.stat), інакше матч зараз.
 SC.sot1 = (r, m) => (r && r.af && r.af.sot) || (r && r.stat && r.stat.sot) || (m && m.sot) || null;
+// Усі удари за 1-й тайм: API-Football, інакше VBET (у площину + повз + заблоковані — VBET «повз» дає не завжди).
+const vbShots = s => (s && s.sot ? [0, 1].map(i => s.sot[i] + (s.off ? s.off[i] : 0) + (s.blk ? s.blk[i] : 0)) : null);
+SC.shots1 = (r, m) => (r && r.af && r.af.shots) || vbShots(r && r.stat) || vbShots(m) || null;
 SC.XG_EST = { sot: 0.2228, cor: 0.0625, sotB: 0.2024, blk: 0.1003, corB: 0.0167, daSot: 0.0525 };
 const r2 = v => Math.round(v * 100) / 100;
 SC.estXg = m => {
@@ -284,7 +291,7 @@ SC.slimLive = (g, comp, region) => {
     id: g.id, comp: comp || '', region: region || '', home: g.team1_name || '', away: g.team2_name || '', ts: g.start_ts,
     state, ht: /^half ?time$|^ht$|^break$/i.test(state), minute: parseInt(minute, 10) || null,
     score, s1: pair('score_set1'), c: pairOr0('corner'), y: pairOr0('yellow_card'), r: pairOr0('red_card'),
-    sot: pair('shot_on_target'), blk: pair('shot_blocked'), da: pair('dangerous_attack'),
+    sot: pair('shot_on_target'), blk: pair('shot_blocked'), off: pair('shot_off_target'), da: pair('dangerous_attack'),
   };
 };
 // Перерва при 0:0 (і за табло, і за рахунком 1-го тайму), без жіночих і кібер-матчів.

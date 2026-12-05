@@ -17,7 +17,7 @@ async function send(bets, m) {
   const score = m && m.score ? `${m.score[0]}:${m.score[1]}` : '0:0';
   const h = b0.h || {};
   const lines = bets.map(b => `• ${label(b)} — кф ${b.odds.toFixed(2)}`);
-  const stat = `1-й тайм: у площину ${pair(h.sot)} · кутові ${pair(h.c)} · жовті ${pair(h.y)}`;
+  const stat = `1-й тайм: удари ${pair(h.shots)} · у площину ${pair(h.sot)} · кутові ${pair(h.c)} · жовті ${pair(h.y)}`;
   const body = {
     topic: TOPIC,
     title: `${b0.home} — ${b0.away} · ${score}, ${when}`,

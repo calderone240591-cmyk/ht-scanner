@@ -145,7 +145,7 @@
   function htCard(m) {
     const ex = xgNow(m);
     const r0 = state.journal && state.journal.ht[m.id];
-    const h = { sot: SC.sot1(r0, m), xg: ex ? ex.xg : null, c: m.c, y: m.y };
+    const h = { sot: SC.sot1(r0, m), shots: SC.shots1(r0, m), xg: ex ? ex.xg : null, c: m.c, y: m.y };
     const f = SC.filters(h);
     const book = state.books.get(m.id);
     const recs = SC.recs(h, book);
@@ -171,8 +171,8 @@
     return `<article class="card ht">
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
       <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
-      <div class="stats">${statLine(r0 && r0.af && r0.af.sot ? 'У площину · API-F' : 'У площину', h.sot, f.tb || f.itb, ex ? `<span class="d">xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}</span>` : '')}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
-      <div class="fbs">${filterBadge(f.tb, `у площину ≥ ${CFG.TB_SOT_MIN} → ТБ`)}${filterBadge(f.itb, `≥ ${CFG.ITB_SOT_MIN} в однієї → ІТБ`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
+      <div class="stats">${statLine(r0 && r0.af && r0.af.sot ? 'У площину · API-F' : 'У площину', h.sot, f.tb || f.itb, `<span class="d">${h.shots ? `ударів ${h.shots[0] + h.shots[1]} (${h.shots[0]}–${h.shots[1]})` : ''}${h.shots && ex ? ' · ' : ''}${ex ? `xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}` : ''}</span>`)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
+      <div class="fbs">${filterBadge(f.tb, `у площину ≥ ${CFG.TB_SOT_MIN} або ударів ≥ ${CFG.TB_SHOTS_MIN} → ТБ`)}${filterBadge(f.itb, `≥ ${CFG.ITB_SOT_MIN} в однієї → ІТБ`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
       ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty-s">Фільтри поки не виконані.</p>'}
     </article>`;
@@ -191,7 +191,7 @@
     const out = new Set();
     const r = state.journal && state.journal.ht[m.id];
     if (!r) return out;
-    const f = SC.filters({ sot: SC.sot1(r), c: r.c, y: r.y });
+    const f = SC.filters({ sot: SC.sot1(r), shots: SC.shots1(r), c: r.c, y: r.y });
     const has = t => jBets().some(b => b.gid === m.id && b.type === t);
     if (m.score && m.score[0] === 0 && m.score[1] === 0) { if (f.tb || has('tb')) out.add('tb'); if (f.itb || has('itb')) out.add('itb'); }
     if (f.cor && SC.h2Active('cor', r, m)) out.add('cor');
@@ -418,7 +418,7 @@
     const tiles = TYPE_ORDER.map(t => {
       const a = A[t], bank = CFG.BANK + a.profit;
       return `<div class="tile" style="--c:${COLORS[t]}">
-        <div class="tile-h"><span class="dot" style="background:${COLORS[t]}"></span>${TYPES[t].name}<span class="dim small">${t === 'tb' ? `у площину ≥ ${CFG.TB_SOT_MIN}` : t === 'itb' ? `у площину ≥ ${CFG.ITB_SOT_MIN} в однієї` : t === 'cor' ? `кутових ≤ ${CFG.CORNERS_MAX}` : `жовтих ≤ ${CFG.YELLOW_MAX}`}</span></div>
+        <div class="tile-h"><span class="dot" style="background:${COLORS[t]}"></span>${TYPES[t].name}<span class="dim small">${t === 'tb' ? `у площину ≥ ${CFG.TB_SOT_MIN} / ударів ≥ ${CFG.TB_SHOTS_MIN}` : t === 'itb' ? `у площину ≥ ${CFG.ITB_SOT_MIN} в однієї` : t === 'cor' ? `кутових ≤ ${CFG.CORNERS_MAX}` : `жовтих ≤ ${CFG.YELLOW_MAX}`}</span></div>
         <div class="bank">${bank.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} <small>грн</small></div>
         <div class="delta ${a.profit > 0 ? 'pos' : a.profit < 0 ? 'neg' : ''}">${a.profit > 0 ? '▲' : a.profit < 0 ? '▼' : '•'} ${money(a.profit)} грн · ROI ${a.roi == null ? '—' : `${a.roi.toFixed(1)}%`}</div>
         <dl><div><dt>Ставок</dt><dd>${a.n}</dd></div><div><dt>В / П / Пов</dt><dd>${a.w} / ${a.l} / ${a.p}</dd></div>
@@ -533,7 +533,7 @@
       <p>Відкидаються: жіночі матчі, молодіжні та юнацькі (U17–U23), дублі й резерв (II, B, U21-ліги), кіберфутбол і симуляції.</p>
       <h3>Фільтри (кожен окремий — вистачає одного)</h3>
       <table class="recs"><thead><tr><th>Фільтр за 1-й тайм</th><th>Рекомендація</th><th>Лінія</th></tr></thead><tbody>
-        <tr><td>Ударів у площину обох команд разом ${CFG.TB_SOT_MIN} або більше</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ</td><td>дві лінії з кф від ${fmt(CFG.MIN_ODDS)}: 0.5 і 1.5; якщо кф на 0.5 нижче ${fmt(CFG.MIN_ODDS)} — 1.5 і 2.5</td></tr>
+        <tr><td>Ударів у площину обох команд разом ${CFG.TB_SOT_MIN} або більше <b>або</b> всіх ударів разом ${CFG.TB_SHOTS_MIN} або більше</td><td><span class="dot" style="background:${COLORS.tb}"></span>ТБ</td><td>дві лінії з кф від ${fmt(CFG.MIN_ODDS)}: 0.5 і 1.5; якщо кф на 0.5 нижче ${fmt(CFG.MIN_ODDS)} — 1.5 і 2.5</td></tr>
         <tr><td>Ударів у площину в однієї команди ${CFG.ITB_SOT_MIN} або більше</td><td><span class="dot" style="background:${COLORS.itb}"></span>ІТБ цієї команди</td><td>так само, дві лінії з кф від ${fmt(CFG.MIN_ODDS)}</td></tr>
         <tr><td>Кутових ${CFG.CORNERS_MAX} або менше</td><td><span class="dot" style="background:${COLORS.cor}"></span>ТБ кутових</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>
         <tr><td>Жовтих ${CFG.YELLOW_MAX} або менше</td><td><span class="dot" style="background:${COLORS.yc}"></span>ТБ жовтих карток</td><td>основна лінія VBET на матч (кф найближчий до ${CFG.TARGET_ODDS})</td></tr>

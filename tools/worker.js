@@ -79,7 +79,7 @@ async function pass() {
     if (!r) { r = J.ht[m.id] = { id: m.id, comp: m.comp, region: m.region, home: m.home, away: m.away, ts: m.ts, seen: now, xg: null }; dirty = true; }
     const est = SC.estXg(m);
     if (JSON.stringify([r.c, r.y, r.est]) !== JSON.stringify([m.c, m.y, est])) { r.c = m.c; r.y = m.y; r.est = est; dirty = true; }
-    r.stat = { sot: m.sot, blk: m.blk, da: m.da };
+    r.stat = { sot: m.sot, blk: m.blk, off: m.off, da: m.da };
     r.last = now;
   }
   const needXg = cands.map(m => J.ht[m.id]).filter(r => !r.xg && now - (r.fmTried || 0) >= 40);
@@ -151,7 +151,8 @@ async function pass() {
     }
     const ex = SC.effXg(r, r.est, now);
     const sot1 = SC.sot1(r);   // удари в площину за 1-й тайм: API-Football, інакше знімок VBET на перерві
-    for (const rec of SC.recs({ sot: sot1, xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
+    const shots1 = SC.shots1(r);   // усі удари за 1-й тайм
+    for (const rec of SC.recs({ sot: sot1, shots: shots1, xg: ex ? ex.xg : null, c: r.c, y: r.y }, books.get(m.id), { c: m.c, y: m.y })) {
       const id = `${m.id}:${rec.key}`;
       const b = J.bets[id];
       // Без лінії у VBET ставити нема на що: чекаємо, поки ринок з'явиться (до кінця перерви).
@@ -161,7 +162,7 @@ async function pass() {
       if (!b && Object.values(J.bets).filter(x => x.gid === m.id && SC.grpOf(x) === rec.grp).length >= SC.GRP_MAX(rec.grp)) continue;
       if (!b) {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
-          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), sot: sot1, c: r.c, y: r.y }, res: null };
+          ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), sot: sot1, shots: shots1, c: r.c, y: r.y }, res: null };
         if (!m.ht) J.bets[id].late = m.minute || 46;   // кф узято на початку 2-го тайму
         fresh.push(J.bets[id]);
         dirty = true;
