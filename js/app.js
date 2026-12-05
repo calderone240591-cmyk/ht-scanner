@@ -354,6 +354,49 @@
     return `<div class="split">${row(`xG &gt; ${CFG.XG_MIN}`, L.filter(xgHit))}${row('без xG-сигналу', L.filter(b => !xgHit(b)))}</div>`;
   }
 
+  // Розбивка за країнами або чемпіонатами: розраховані ставки періоду (+ скільки ще в грі), окремо за видом рекомендації.
+  function geoPanel(bets) {
+    const by = state.geo || 'country', gt = state.gtype || 'all';
+    const keyOf = b => (by === 'country' ? (b.region || '—') : `${b.region ? `${b.region} · ` : ''}${b.comp || '—'}`);
+    const pick = b => gt === 'all' || b.type === gt;
+    const rows = new Map();
+    const row = k => rows.get(k) || rows.set(k, { k, n: 0, w: 0, l: 0, p: 0, profit: 0, odds: 0, open: 0, t: {} }).get(k);
+    for (const b of bets) {
+      if (!pick(b)) continue;
+      const r = row(keyOf(b)), s = +b.res;
+      r.n++; r.profit += b.profit; r.odds += b.odds;
+      if (s > 0) r.w++; else if (s < 0) r.l++; else r.p++;
+      r.t[b.type] = (r.t[b.type] || 0) + b.profit;
+    }
+    for (const b of jBets()) if (!b.res && pick(b)) row(keyOf(b)).open++;
+    const list = [...rows.values()].sort((a, b) => b.profit - a.profit || b.n - a.n);
+    const maxAbs = Math.max(1, ...list.map(r => Math.abs(r.profit)));
+    const body = list.map(r => {
+      const roi = r.n ? (r.profit / (r.n * CFG.STAKE)) * 100 : null;
+      const wpx = Math.round((Math.abs(r.profit) / maxAbs) * 100);
+      const types = TYPE_ORDER.filter(t => r.t[t] != null).map(t =>
+        `<span class="gt" title="${TYPES[t].name}"><span class="dot" style="background:${COLORS[t]}"></span>${money(r.t[t])}</span>`).join('');
+      return `<tr>
+        <td><div class="m">${esc(r.k)}</div>${gt === 'all' && types ? `<div class="gts">${types}</div>` : ''}</td>
+        <td class="num">${r.n}</td>
+        <td class="num">${r.w} / ${r.l} / ${r.p}</td>
+        <td class="num">${r.n ? `${Math.round((r.w / r.n) * 100)}%` : '—'}</td>
+        <td class="num">${r.n ? fmt(r.odds / r.n) : '—'}</td>
+        <td class="num"><div class="gbar"><i class="${r.profit >= 0 ? 'p' : 'n'}" style="width:${wpx}%"></i></div><b class="${r.profit > 0 ? 'pos' : r.profit < 0 ? 'neg' : ''}">${money(r.profit)}</b></td>
+        <td class="num">${roi == null ? '—' : `${roi.toFixed(1)}%`}</td>
+        <td class="num">${r.open || '<span class="dim">—</span>'}</td></tr>`;
+    }).join('');
+    return `<div class="panel">
+      <div class="panel-h"><h3>За країнами та чемпіонатами</h3>
+        <div class="seg" data-k="geo"><button data-v="country" class="${by === 'country' ? 'on' : ''}">Країни</button><button data-v="comp" class="${by === 'comp' ? 'on' : ''}">Чемпіонати</button></div>
+        <div class="seg" data-k="gtype"><button data-v="all" class="${gt === 'all' ? 'on' : ''}">Усі</button>${TYPE_ORDER.map(t => `<button data-v="${t}" class="${gt === t ? 'on' : ''}"><span class="dot" style="background:${COLORS[t]}"></span>${TYPES[t].name}</button>`).join('')}</div>
+      </div>
+      ${list.length ? `<div class="tbl-wrap"><table class="bets geo"><thead><tr><th>${by === 'country' ? 'Країна / регіон' : 'Чемпіонат'}</th><th class="num">Ставок</th><th class="num">В / П / Пов</th><th class="num">Прохід</th><th class="num">Сер. кф</th><th class="num">Прибуток, грн</th><th class="num">ROI</th><th class="num">В грі</th></tr></thead><tbody>${body}</tbody></table></div>`
+        : '<div class="empty">Ще немає ставок для розбивки.</div>'}
+      <p class="dim small" style="margin:8px 2px 0">Розраховані ставки за обраний період; «В грі» — зафіксовані, що чекають результату. Ставка ${CFG.STAKE} грн, ROI — прибуток до суми ставок.</p>
+    </div>`;
+  }
+
   function renderStats() {
     const el = $('#tab-stats');
     const days = PERIODS[state.period][1];
@@ -391,6 +434,7 @@
       </div>
       <div class="tiles">${tiles}</div>
       <div class="summary">Разом: <b class="${totalP > 0 ? 'pos' : totalP < 0 ? 'neg' : ''}">${money(totalP)} грн</b> за ${bets.length} ставок${noLine ? ` · без лінії / без даних: ${noLine} (не враховано)` : ''}</div>
+      ${geoPanel(bets)}
       <div class="panel"><div class="panel-h"><h3>Банк за рекомендаціями</h3><span class="hint">грн · по горизонталі — номер розрахованої ставки</span></div>${chart(A)}</div>
       <div class="panel">
         <div class="panel-h"><h3>Ставки</h3>

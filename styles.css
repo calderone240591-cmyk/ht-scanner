@@ -203,6 +203,14 @@ main { padding: 8px 24px 48px; max-width: 1400px; margin: 0 auto; }
 .card.ht { border-top: 2px solid var(--warn); }
 .card.go { border-top: 2px solid var(--live); }
 .mk { margin: 8px 0 0; }
+.geo td { vertical-align: middle; }
+.gts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
+.gt { font-size: 11.5px; color: var(--ink-2); display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
+.gbar { display: inline-block; width: 60px; height: 6px; margin-right: 8px; vertical-align: middle; background: rgba(255, 255, 255, .05); border-radius: 3px; overflow: hidden; }
+.gbar i { display: block; height: 100%; border-radius: 3px; }
+.gbar i.p { background: var(--pos); }
+.gbar i.n { background: var(--neg); }
+.panel-h .seg + .seg { margin-left: 0; }
 .card.go.off { border-top-color: #6b7888; opacity: .88; }
 .card.go.active {
   border: 1px solid rgba(83, 197, 86, .55); border-top: 2px solid var(--pos);
