@@ -17,6 +17,7 @@ global.SC = require('../js/core.js');
 vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'swarm.js'), 'utf8'), { filename: 'swarm.js' });
 const FM = require('./fotmob.js');
 const AF = require('./apif.js');
+const NT = require('./notify.js');
 const { CFG } = SC;
 if (process.env.SIM) require(path.resolve(process.env.SIM))(SC, FM);   // тести: підміна джерел даних
 
@@ -64,6 +65,7 @@ function settleBet(b, n, how, min) {
 async function pass() {
   const now = nowS();
   const status = { at: now };
+  const fresh = [];   // ставки, зафіксовані в цьому проході (для сповіщень)
   let live = null;
   try { live = await SC.swarm.live(); status.vbet = `ok: у лайві ${live.length}`; }
   catch (e) { status.vbet = e.message; SC.swarm.close(); }
@@ -161,6 +163,7 @@ async function pass() {
         J.bets[id] = { id, gid: m.id, type: rec.type, team: rec.team || null, line: rec.line, odds: rec.odds, at: now,
           ts: m.ts, comp: m.comp, region: m.region, home: m.home, away: m.away, h: { xg: ex ? ex.xg : null, xgSrc: ex ? ex.src : null, xgHit: !!(ex && ex.xg.some(v => v > CFG.XG_MIN)), sot: sot1, c: r.c, y: r.y }, res: null };
         if (!m.ht) J.bets[id].late = m.minute || 46;   // кф узято на початку 2-го тайму
+        fresh.push(J.bets[id]);
         dirty = true;
       } else if (!b.res && ex && b.h && !b.h.xg && m.ht) {
         // ТБ зафіксовано раніше, ніж з'явився xG, — дописуємо xG перерви (для розбивки в статистиці).
@@ -170,6 +173,14 @@ async function pass() {
         Object.assign(b, { line: rec.line, odds: rec.odds, oddsAt: now });
         dirty = true;
       }
+    }
+  }
+
+  // Нові рекомендації → сповіщення на телефон (ntfy), одне на матч.
+  if (fresh.length && NT.enabled()) {
+    for (const gid of [...new Set(fresh.map(b => b.gid))]) {
+      try { await NT.send(fresh.filter(b => b.gid === gid), byId.get(gid)); status.ntfy = 'ok'; }
+      catch (e) { status.ntfy = e.message; }
     }
   }
 

@@ -39,6 +39,7 @@ jobs:
         env:
           PUBLISH: '1'
           APIF_KEY: ${{ secrets.APIF_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
