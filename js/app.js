@@ -140,6 +140,11 @@
     return `<div class="st ${ok === true ? 'hit' : ok === false ? 'miss' : 'na'}" title="${esc(title)}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   }
   const srcMark = () => '';   // фільтр голів тепер за ударами — позначка «xG≈» більше не потрібна
+  // Квадрат фільтра ринку: пройдено — зелена галочка, ні — червоний хрестик, даних немає — «…».
+  const filterBox = (t, name, ok, cond) => `<div class="fq ${ok === true ? 'on' : ok === false ? 'off' : 'na'}" title="${esc(cond.replace('<br>', ' '))}">
+      <span class="fq-n"><span class="dot" style="background:${COLORS[t]}"></span>${name}</span>
+      <span class="fq-i">${ok === true ? '✓' : ok === false ? '✕' : '…'}</span>
+      <span class="fq-c">${cond}</span></div>`;
   const filterBadge = (ok, text) => `<span class="fb ${ok === true ? 'on' : ok === false ? 'off' : 'na'}">${ok === true ? '✓' : ok === false ? '✕' : '…'} ${text}</span>`;
 
   function htCard(m) {
@@ -172,7 +177,7 @@
       <div class="card-h"><span class="lg">${esc(m.region ? `${m.region} · ` : '')}${esc(m.comp)}</span><span class="badge ht">Перерва</span></div>
       <div class="teams"><span class="tm">${esc(m.home)}</span><span class="sc">0 : 0</span><span class="tm r">${esc(m.away)}</span></div>
       <div class="stats">${statLine(r0 && r0.af && r0.af.sot ? 'У площину · API-F' : 'У площину', h.sot, f.tb || f.itb, `<span class="d">${h.shots ? `ударів ${h.shots[0] + h.shots[1]} (${h.shots[0]}–${h.shots[1]})` : ''}${h.shots && ex ? ' · ' : ''}${ex ? `xG${SC.isEst(ex.src) ? '≈' : ''} ${fmt(ex.xg[0])}–${fmt(ex.xg[1])}` : ''}</span>`)}${statLine('Кутові', m.c, f.cor)}${statLine('Жовті', m.y, f.yc)}</div>
-      <div class="fbs">${filterBadge(f.tb, `у площину ≥ ${CFG.TB_SOT_MIN} або ударів ≥ ${CFG.TB_SHOTS_MIN} → ТБ`)}${filterBadge(f.itb, `≥ ${CFG.ITB_SOT_MIN} в однієї → ІТБ`)}${filterBadge(f.cor, `кутових ≤ ${CFG.CORNERS_MAX}`)}${filterBadge(f.yc, `жовтих ≤ ${CFG.YELLOW_MAX}`)}</div>
+      <div class="fbx">${filterBox('tb', 'ТБ', f.tb, `площина ≥ ${CFG.TB_SOT_MIN}<br>або удари ≥ ${CFG.TB_SHOTS_MIN}`)}${filterBox('itb', 'ІТБ', f.itb, `площина ≥ ${CFG.ITB_SOT_MIN}<br>в однієї`)}${filterBox('cor', 'Кутові', f.cor, `≤ ${CFG.CORNERS_MAX}<br>за 1-й тайм`)}${filterBox('yc', 'Жовті', f.yc, `≤ ${CFG.YELLOW_MAX}<br>за 1-й тайм`)}</div>
       ${recs.length ? `<table class="recs"><thead><tr><th>Рекомендація</th><th class="num" title="Кф, зафіксований сервером для статистики">Кф фікс.</th><th class="num">Кф зараз</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="empty-s">Фільтри поки не виконані.</p>'}
     </article>`;

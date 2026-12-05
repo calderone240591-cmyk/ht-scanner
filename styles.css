@@ -18,7 +18,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #060b14; color: var(--ink); }
-body { font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+body { font-size: 12.5px; line-height: 1.45; -webkit-font-smoothing: antialiased; min-height: 100vh; }
 button { font: inherit; color: inherit; }
 b { font-weight: 650; }
 .dim { color: var(--ink-3); }
@@ -47,7 +47,7 @@ b { font-weight: 650; }
 .top {
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  padding: 14px 22px 64px; min-height: 136px;
+  padding: 11px 18px 54px; min-height: 112px;
   background: linear-gradient(180deg, #03060d 0%, #071322 55%, #0b2330 100%);
   border-bottom: 1px solid rgba(110, 230, 190, .12);
 }
@@ -73,16 +73,16 @@ b { font-weight: 650; }
   background: radial-gradient(50% 40% at 50% 60%, rgba(60, 220, 230, .45), transparent 72%);
   animation: drift1 38s ease-in-out infinite alternate-reverse;
 }
-.forest { position: absolute; left: 0; right: 0; bottom: -1px; height: 96px; background: url(img/forest.svg) center bottom / auto 100% repeat-x; }
+.forest { position: absolute; left: 0; right: 0; bottom: -1px; height: 80px; background: url(img/forest.svg) center bottom / auto 100% repeat-x; }
 @keyframes drift1 { from { transform: translateX(-3%) rotate(-9deg) scaleY(1); } to { transform: translateX(6%) rotate(-5deg) scaleY(1.12); } }
 @keyframes drift2 { from { transform: translateX(4%) rotate(12deg); } to { transform: translateX(-5%) rotate(7deg) scaleY(1.1); } }
 @keyframes twinkle { from { opacity: .75; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .aurora, .sky .stars { animation: none; } }
 
 .brand { display: flex; align-items: center; gap: 14px; }
-.logo { width: 34px; height: 34px; filter: drop-shadow(0 0 12px rgba(80, 240, 180, .35)); }
+.logo { width: 30px; height: 30px; filter: drop-shadow(0 0 12px rgba(80, 240, 180, .35)); }
 .brand h1 {
-  margin: 0; font-size: 19px; letter-spacing: .3px; font-weight: 750;
+  margin: 0; font-size: 17px; letter-spacing: .3px; font-weight: 750;
   background: linear-gradient(90deg, #f2fbff 0%, #b7ffe2 45%, #c9b8ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   text-shadow: 0 0 24px rgba(120, 255, 210, .18);
 }
@@ -163,17 +163,17 @@ b { font-weight: 650; }
 /* ---------- вкладки ---------- */
 .tabs {
   position: relative; z-index: 5; width: max-content; max-width: calc(100% - 24px);
-  display: flex; gap: 3px; margin: -46px auto 0; padding: 4px;
+  display: flex; gap: 3px; margin: -40px auto 0; padding: 3px;
   background: rgba(7, 16, 24, .62); border: 1px solid rgba(150, 240, 210, .16); border-radius: 999px;
   backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 .tabs button {
   display: inline-flex; align-items: center; gap: 8px;
-  background: none; border: 0; padding: 6px 14px; border-radius: 999px; cursor: pointer; color: #9fb4c0; font-size: 13px;
+  background: none; border: 0; padding: 5px 12px; border-radius: 999px; cursor: pointer; color: #9fb4c0; font-size: 12.5px;
   font-weight: 600; letter-spacing: .2px; transition: color .2s, background .2s, box-shadow .2s;
 }
-.tabs svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tabs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tabs button:hover { color: #e9fbff; background: rgba(120, 230, 200, .07); }
 .tabs button[aria-selected="true"] {
   color: #04140f;
@@ -185,7 +185,7 @@ main { padding: 4px 20px 40px; max-width: 1360px; margin: 0 auto; }
 
 /* ---------- секції ---------- */
 .sec-h { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 12px; }
-.sec-h h2 { margin: 0; font-size: 14px; font-weight: 650; }
+.sec-h h2 { margin: 0; font-size: 13.5px; font-weight: 650; }
 .cnt { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--ink-2); }
 .hint { color: var(--ink-3); font-size: 12px; }
 .sec-h .hint { margin-left: auto; }
@@ -228,10 +228,10 @@ main { padding: 4px 20px 40px; max-width: 1360px; margin: 0 auto; }
 .badge.wait { background: var(--panel-2); color: var(--ink-3); }
 @keyframes pulse { 50% { opacity: .3; } }
 .teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 10px 0 12px; }
-.tm { font-weight: 650; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm { font-weight: 650; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm.r { text-align: right; }
 .sc {
-  font-variant-numeric: tabular-nums; font-weight: 750; font-size: 16px; padding: 2px 10px; border-radius: 6px;
+  font-variant-numeric: tabular-nums; font-weight: 750; font-size: 15px; padding: 2px 9px; border-radius: 6px;
   background: #0b0f14; border: 1px solid var(--line-2); letter-spacing: 1px;
 }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -246,9 +246,9 @@ main { padding: 4px 20px 40px; max-width: 1360px; margin: 0 auto; }
 .fb.off { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .2); }
 
 table { border-collapse: collapse; width: 100%; }
-.recs { margin-top: 8px; font-size: 12.5px; }
+.recs { margin-top: 8px; font-size: 12px; }
 .recs th { text-align: left; font-size: 11px; font-weight: 550; color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
-.recs td { padding: 6px 6px; border-bottom: 1px solid rgba(36, 48, 64, .6); }
+.recs td { padding: 5px 6px; border-bottom: 1px solid rgba(36, 48, 64, .6); }
 .recs tr:last-child td { border-bottom: 0; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; vertical-align: 1px; }
@@ -279,7 +279,7 @@ details.quiet .card { opacity: .8; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; border-top: 2px solid var(--c); }
 .tile-h { display: flex; align-items: center; gap: 2px; font-weight: 650; flex-wrap: wrap; }
 .tile-h .small { margin-left: auto; font-weight: 400; }
-.bank { font-size: 24px; font-weight: 700; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
+.bank { font-size: 22px; font-weight: 700; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
 .bank small { font-size: 13px; color: var(--ink-3); font-weight: 500; }
 .delta { font-size: 13px; color: var(--ink-2); }
 .tile dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -342,3 +342,21 @@ section > .tbl-wrap { background: var(--panel); border: 1px solid var(--line); b
   .bets .m { min-width: 140px; }
   .sec-h .hint { display: none; }
 }
+
+/* ---------- квадрати фільтрів ринків ---------- */
+.fbx { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 2px; }
+.fq {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px;
+  aspect-ratio: 1 / 1; padding: 6px 4px; border-radius: 8px; text-align: center; min-width: 0;
+  background: var(--panel-2); border: 1px solid var(--line);
+}
+.fq-n { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.fq-n .dot { margin-right: 4px; }
+.fq-i { font-size: 22px; line-height: 1; font-weight: 800; }
+.fq-c { font-size: 9.5px; line-height: 1.25; color: var(--ink-3); }
+.fq.on { background: rgba(83, 197, 86, .1); border-color: rgba(83, 197, 86, .5); }
+.fq.on .fq-i { color: var(--pos); }
+.fq.off { background: rgba(240, 113, 111, .07); border-color: rgba(240, 113, 111, .35); }
+.fq.off .fq-i { color: var(--neg); }
+.fq.off .fq-n { color: var(--ink-2); text-decoration: line-through; text-decoration-color: rgba(240, 113, 111, .7); }
+.fq.na .fq-i { color: var(--ink-3); }
